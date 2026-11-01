@@ -134,6 +134,7 @@ class BotConfigStore:
             "max_fast_slot_pct": 55.0,
             "max_cta_slot_pct": 40.0,
             "daily_kill_switch_dd_pct": -8.0,
+            "soft_guard_dd_pct": -6.0,
             "schedule_time_cet": "21:55",
             "use_soyb_etf_for_zs": True,
             # Interruptores individuales de los 6 motores

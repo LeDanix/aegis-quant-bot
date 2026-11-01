@@ -149,6 +149,12 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
                 client_oid = IdempotentOrderManager.generate_client_order_id(
                     now_str[:10], motor, old_p["broker_symbol"], side
                 )
+                entry_px = float(old_p.get("avg_entry_price", old_p.get("current_price", 0.0)))
+                exit_px = float(old_p.get("current_price", 0.0))
+                pnl_usd = float(old_p.get("unrealized_pnl_usd", 0.0))
+                pnl_pct = float(old_p.get("unrealized_pnl_pct", 0.0))
+                opened_at = old_p.get("opened_at", now_str)
+
                 orders.append(
                     {
                         "time": now_str,
@@ -157,15 +163,23 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
                         "symbol": old_p["broker_symbol"],
                         "side": side,
                         "qty": old_p["qty"],
-                        "price": old_p["current_price"],
+                        "price": exit_px,
                         "notional_usd": old_p["market_value_usd"],
                         "motor": motor,
                         "reason": f"Cierre / Salida de posición ({reason_summary})",
                         "status": "FILLED",
+                        "is_closed_trade": True,
+                        "entry_price": entry_px,
+                        "exit_price": exit_px,
+                        "realized_pnl_usd": pnl_usd,
+                        "realized_pnl_pct": pnl_pct,
+                        "opened_at": opened_at,
+                        "closed_at": now_str,
+                        "direction": old_p.get("direction", "LONG"),
                     }
                 )
                 acct["realized_pnl_usd"] = round(
-                    float(acct.get("realized_pnl_usd", 0.0)) + float(old_p.get("unrealized_pnl_usd", 0.0)),
+                    float(acct.get("realized_pnl_usd", 0.0)) + pnl_usd,
                     2,
                 )
         return orders
@@ -262,17 +276,44 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
         state = self.get_portfolio_snapshot()
         acct = state["account"]
         total_eq = float(acct["total_equity_usd"])
+        old_positions = {p["internal_symbol"]: p for p in state.get("positions", [])}
 
-        # Verificar Kill-Switch diario
-        max_dd_limit = float(cfg.get("daily_kill_switch_dd_pct", -8.0))
-        if acct["current_dd_pct"] <= max_dd_limit:
+        # Verificar Cortafuegos / Kill-Switch
+        hard_kill_limit = float(cfg.get("daily_kill_switch_dd_pct", -8.0))
+        soft_guard_limit = float(cfg.get("soft_guard_dd_pct", -6.0))
+        current_dd = float(acct.get("current_dd_pct", 0.0))
+
+        if current_dd <= hard_kill_limit:
             acct["kill_switch_triggered"] = True
             self.store.save_state(state)
-            msg = f"CORTAFUEGOS ACTIVADO: Drawdown actual ({acct['current_dd_pct']}%) superó el límite de {max_dd_limit}%."
+            msg = (
+                f"CORTAFUEGOS ACTIVADO: Drawdown actual ({current_dd:.2f}%) superó el límite de {hard_kill_limit:.1f}%."
+            )
             self.store.append_log(msg, "WARN")
             return False, [], msg
 
-        old_positions = {p["internal_symbol"]: p for p in state.get("positions", [])}
+        # Cortafuegos Gradual: Si el drawdown supera el límite suave (-6%), congelar nuevas compras especulativas
+        # pero permitir coberturas defensivas (GLD, TLT, M3 Cortos) y salidas de posiciones.
+        if current_dd <= soft_guard_limit:
+            filtered_targets = {}
+            for int_sym, info in target_weights.items():
+                motor = info.get("motor", "")
+                direction = info.get("direction", "LONG")
+                if int_sym in ("GLD", "TLT") or direction == "SHORT" or motor in ("M3_BEAR_SHORT", "CORE_DEFENSIVE"):
+                    filtered_targets[int_sym] = info
+                elif int_sym in old_positions:
+                    old_w = float(old_positions[int_sym].get("weight_pct", 0.0)) / 100.0
+                    new_w = min(float(info.get("weight", 0.0)), old_w)
+                    if new_w > 0.001:
+                        mod_info = dict(info)
+                        mod_info["weight"] = new_w
+                        filtered_targets[int_sym] = mod_info
+            target_weights = filtered_targets
+            self.store.append_log(
+                f"Cortafuegos Gradual Activo (DD={current_dd:.2f}%): Nuevas compras especulativas congeladas. Coberturas defensivas activas.",
+                "WARN",
+            )
+
         new_positions = []
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -328,6 +369,12 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
             client_oid = IdempotentOrderManager.generate_client_order_id(
                 now_str[:10], "KILL_SWITCH", p["broker_symbol"], "LIQUIDATE_ALL"
             )
+            entry_px = float(p.get("avg_entry_price", p.get("current_price", 0.0)))
+            exit_px = float(p.get("current_price", 0.0))
+            pnl_usd = float(p.get("unrealized_pnl_usd", 0.0))
+            pnl_pct = float(p.get("unrealized_pnl_pct", 0.0))
+            opened_at = p.get("opened_at", now_str)
+
             orders.append(
                 {
                     "time": now_str,
@@ -336,11 +383,19 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
                     "symbol": p["broker_symbol"],
                     "side": "LIQUIDATE_ALL",
                     "qty": p["qty"],
-                    "price": p["current_price"],
+                    "price": exit_px,
                     "notional_usd": p["market_value_usd"],
                     "motor": "KILL_SWITCH",
                     "reason": reason,
                     "status": "FILLED",
+                    "is_closed_trade": True,
+                    "entry_price": entry_px,
+                    "exit_price": exit_px,
+                    "realized_pnl_usd": pnl_usd,
+                    "realized_pnl_pct": pnl_pct,
+                    "opened_at": opened_at,
+                    "closed_at": now_str,
+                    "direction": p.get("direction", "LONG"),
                 }
             )
             state["account"]["realized_pnl_usd"] = round(

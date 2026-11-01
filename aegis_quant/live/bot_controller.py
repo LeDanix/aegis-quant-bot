@@ -37,6 +37,7 @@ from aegis_quant.live.order_manager import IdempotentOrderManager
 from aegis_quant.live.reconciliation_service import StateReconciliationService
 from aegis_quant.models.market_models import MarketBar
 from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine
+from aegis_quant.tax.spanish_tax_engine import ECBExchangeRateProvider, map_to_ucits_metadata
 
 
 def _calc_easter(year: int) -> date:
@@ -709,6 +710,63 @@ class LiveBotController:
             lines.append(f"⚡ <b>OPERATIVA HOY:</b> {reason_txt}")
         return lines
 
+    @staticmethod
+    def _build_closed_trade_notification(
+        order: dict[str, Any],
+        total_equity: float,
+        fx_rate: float,
+    ) -> str:
+        """Construye una notificación enriquecida con emoji 🟢/🔴 al cerrar una operación."""
+        pnl_usd = float(order.get("realized_pnl_usd", 0.0))
+        pnl_pct = float(order.get("realized_pnl_pct", 0.0))
+        is_profit = pnl_usd >= 0.0
+        emoji = "🟢" if is_profit else "🔴"
+        status_header = "OPERACIÓN CERRADA EN BENEFICIO" if is_profit else "OPERACIÓN CERRADA CON STOP LOSS / PÉRDIDA"
+
+        sym = order.get("symbol", "SPY")
+        ucits_meta = map_to_ucits_metadata(sym)
+        ucits_ticker = ucits_meta.get("primary_ucits", sym)
+        isin = ucits_meta.get("isin", "")
+
+        motor = order.get("motor", "TACTICAL")
+        entry_px = float(order.get("entry_price", order.get("price", 0.0)))
+        exit_px = float(order.get("exit_price", order.get("price", 0.0)))
+        opened_at = str(order.get("opened_at", "N/D"))
+        closed_at = str(order.get("closed_at", order.get("time", "N/D")))
+
+        duration_days = 1
+        try:
+            d1 = datetime.strptime(opened_at[:10], "%Y-%m-%d")
+            d2 = datetime.strptime(closed_at[:10], "%Y-%m-%d")
+            duration_days = max(1, (d2 - d1).days)
+        except Exception:
+            pass
+
+        pnl_eur = pnl_usd / fx_rate if fx_rate > 0 else pnl_usd
+        pnl_str = f"+${pnl_usd:,.2f}" if pnl_usd >= 0 else f"-${abs(pnl_usd):,.2f}"
+        pnl_eur_str = f"+{pnl_eur:,.2f} €" if pnl_eur >= 0 else f"-{abs(pnl_eur):,.2f} €"
+        sign = "+" if pnl_usd >= 0 else ""
+        reason = order.get("reason", "Cierre de posición por objetivo / rotación")
+
+        lines = [
+            f"{emoji} <b>{status_header}</b>",
+            "━━━━━━━━━━━━━━━━━━━━",
+            f"• <b>Motor:</b> {motor}",
+            f"• <b>Activo:</b> {sym} [{ucits_ticker} · {isin}]",
+            f"• <b>Apertura:</b> {opened_at[:10]} @ ${entry_px:,.2f}",
+            f"• <b>Cierre:</b>   {closed_at[:10]} @ ${exit_px:,.2f} ({duration_days} días de operativa)",
+            "",
+            "📊 <b>RESULTADO FINANCIERO:</b>",
+            f"• <b>Rentabilidad:</b> {sign}{pnl_pct:.2f}%",
+            f"• <b>Impacto Neto:</b> {pnl_str} ({pnl_eur_str} al cambio BCE)",
+            f"• <b>Motivo de Salida:</b> {reason}",
+            "",
+            "💼 <b>ESTADO DE CARTERA:</b>",
+            f"• Capital Total: {_format_currency_signal(total_equity)}",
+            "• Destino: Capital liberado y reintegrado al balance",
+        ]
+        return "\n".join(lines)
+
     def _build_notification_message(
         self,
         trigger_source: str,
@@ -892,6 +950,15 @@ class LiveBotController:
             ok, orders, msg = broker.execute_target_weights(targets, reason_summary=trigger_source)
             state_after = self.store.get_state()
 
+            # Despacho de alertas individuales de operaciones cerradas (🟢 / 🔴)
+            closed_orders = [o for o in orders if o.get("is_closed_trade")]
+            if closed_orders:
+                now_day = datetime.now().strftime("%Y-%m-%d")
+                fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
+                total_eq = float(state_after.get("account", {}).get("total_equity_usd", 10000.0))
+                for co in closed_orders:
+                    self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
+
             # Despacho de notificación
             is_scheduled = "Reloj Automático" in trigger_source
             if orders or is_scheduled:
@@ -935,6 +1002,13 @@ class LiveBotController:
         pulse = self.refresh_market_pulse()
         state_after = self.store.get_state()
         if orders:
+            closed_orders = [o for o in orders if o.get("is_closed_trade")]
+            if closed_orders:
+                now_day = datetime.now().strftime("%Y-%m-%d")
+                fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
+                total_eq = float(state_after.get("account", {}).get("total_equity_usd", 10000.0))
+                for co in closed_orders:
+                    self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
             full_msg = self._build_notification_message(
                 f"Aprobado en Copiloto ({prop['trigger_source']})", orders, pulse, state_after
             )
@@ -1010,6 +1084,20 @@ class LiveBotController:
         if state.get("pending_confirmations"):
             state["pending_confirmations"] = []
             self.store.save_state(state)
+
+        # Enviar alertas de operaciones cerradas
+        closed_orders = [
+            o
+            for o in state.get("orders_history", [])[:10]
+            if o.get("is_closed_trade") and o.get("side") == "LIQUIDATE_ALL"
+        ]
+        if closed_orders:
+            now_day = datetime.now().strftime("%Y-%m-%d")
+            fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
+            total_eq = float(state.get("account", {}).get("total_equity_usd", 10000.0))
+            for co in closed_orders:
+                self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
+
         self._send_mobile_alert(f"<b>ALERTA DE CIERRE TOTAL AEGIS-QUANT</b>\n{msg}")
         return {"ok": ok, "message": msg}
 

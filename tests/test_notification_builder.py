@@ -204,6 +204,55 @@ class TestNotificationBuilder(unittest.TestCase):
         self.assertIn("market_status_desc", t_info)
         self.assertIsInstance(t_info["is_market_open"], bool)
 
+    def test_closed_trade_notification_profit_and_loss(self):
+        """Verifies that closed trade notifications format 🟢 and 🔴 with exact metrics."""
+        profit_order = {
+            "symbol": "QQQ",
+            "motor": "M1_PULLBACK",
+            "entry_price": 690.49,
+            "exit_price": 715.20,
+            "realized_pnl_usd": 191.02,
+            "realized_pnl_pct": 3.58,
+            "opened_at": "2026-10-30 19:55:00",
+            "closed_at": "2026-11-03 21:55:00",
+            "reason": "Take Profit alcanzado (Cierre diario > SMA5)",
+            "is_closed_trade": True,
+        }
+        msg_profit = LiveBotController._build_closed_trade_notification(
+            profit_order, total_equity=10191.02, fx_rate=1.086
+        )
+        self.assertIn("🟢", msg_profit)
+        self.assertIn("OPERACIÓN CERRADA EN BENEFICIO", msg_profit)
+        self.assertIn("M1_PULLBACK", msg_profit)
+        self.assertIn("QQQ", msg_profit)
+        self.assertIn("EQQQ", msg_profit)
+        self.assertIn("IE0032077012", msg_profit)
+        self.assertIn("+3.58%", msg_profit)
+        self.assertIn("+$191.02", msg_profit)
+        self.assertIn("+175.89 €", msg_profit)
+        self.assertIn("4 días", msg_profit)
+
+        loss_order = {
+            "symbol": "SOYB",
+            "motor": "M4_CTA_TREND",
+            "entry_price": 28.50,
+            "exit_price": 27.65,
+            "realized_pnl_usd": -58.40,
+            "realized_pnl_pct": -2.98,
+            "opened_at": "2026-10-15 19:55:00",
+            "closed_at": "2026-10-22 21:55:00",
+            "reason": "Stop Loss de protección ejecutado",
+            "is_closed_trade": True,
+        }
+        msg_loss = LiveBotController._build_closed_trade_notification(loss_order, total_equity=9941.60, fx_rate=1.086)
+        self.assertIn("🔴", msg_loss)
+        self.assertIn("OPERACIÓN CERRADA CON STOP LOSS / PÉRDIDA", msg_loss)
+        self.assertIn("M4_CTA_TREND", msg_loss)
+        self.assertIn("-2.98%", msg_loss)
+        self.assertIn("-$58.40", msg_loss)
+        self.assertIn("-53.78 €", msg_loss)
+        self.assertIn("7 días", msg_loss)
+
 
 if __name__ == "__main__":
     unittest.main()

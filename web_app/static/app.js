@@ -4592,7 +4592,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   }
 
   const ddLimitEl = document.getElementById('pt-dd-limit-label');
-  if (ddLimitEl) ddLimitEl.textContent = `Cortafuegos: ${cfg.daily_kill_switch_dd_pct || -8.0}%`;
+  if (ddLimitEl) ddLimitEl.textContent = `Cortafuegos: ${cfg.daily_kill_switch_dd_pct || -15.0}%`;
 
   const mobEq = document.getElementById('cartera-mob-equity');
   const mobInv = document.getElementById('cartera-mob-invested');
@@ -4792,7 +4792,7 @@ function renderLiveControlCenter(data, populateForm = false) {
     setVal('cfg-risk-pct', cfg.risk_per_trade_pct || 2.5);
     setVal('cfg-fast-cap', cfg.max_fast_slot_pct || 55);
     setVal('cfg-cta-cap', cfg.max_cta_slot_pct || 40);
-    setVal('cfg-kill-dd', cfg.daily_kill_switch_dd_pct || -8.0);
+    setVal('cfg-kill-dd', cfg.daily_kill_switch_dd_pct || -15.0);
     setVal('cfg-sched-time', cfg.schedule_time_cet || '21:55');
 
     const em = cfg.enabled_motors || {};
