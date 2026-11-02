@@ -191,3 +191,11 @@ El algoritmo de generación de alfa de Aegis-Quant está matemáticamente calibr
 - Si fuerzas un rebalanceo completo a las 12:00 del mediodía o con Wall Street cerrado, los precios intradía pueden inducir compras prematuras antes de que termine la capitulación institucional, y además los spreads en Tradegate son más amplios fuera del solapamiento con EE. UU.
 - Por esta razón, el botón de la pantalla de Inicio está configurado como **"Actualizar Datos"** (solo lectura de cotizaciones y saldos, sin riesgo de lanzar órdenes), y las alertas `🟢/🔴 OPERACIÓN CERRADA` en Signal se emiten automáticamente cada vez que el Reloj 1 o el Centinela cierran una operativa.
 - El botón de rebalanceo manual se encuentra protegido en la sección **Sistema** bajo confirmación expresa, reservado únicamente para situaciones en las que el servidor haya estado apagado a las 21:55 CET y necesites forzar la ejecución al reanudarlo.
+
+### D. ¿Dónde se guardan las credenciales y cómo están blindadas frente a GitHub?
+
+Para no perder nunca de vista dónde residen las claves sin comprometer la seguridad:
+1. **Ubicación única local:** Todas las credenciales editables desde la web (`mobile_phone`, `signal_apikey`, `alpaca_api_key`, `alpaca_secret_key`) se guardan exclusivamente en `data/bot_live_config.json` con permisos restringidos `-rw-------` (`0600`), ignorado en `.gitignore` y excluido del índice de Git.
+2. **Enmascarado automático en la Web (`••••`):** Los endpoints `/api/live/status` y `/api/live/config` enmascaran cualquier clave sensible (mostrando solo los últimos 2–4 caracteres para confirmar que está cargada). Si guardas otros ajustes en la web sin tocar los campos `••••`, el servidor conserva intactas las claves reales en disco.
+3. **Candado Anti-Secretos en cada commit (`aegis_quant/live/secret_guard.py`):** Configurado en `.pre-commit-config.yaml`, inspecciona automáticamente cada `git commit` y aborta la operación si detecta archivos en vivo (`bot_live_config.json`, `.env`, `ibc*.ini`), plantillas JSON con claves rellenas, tokens de API/GitHub o cualquier valor secreto activo de tu configuración local.
+4. **Interactive Brokers (`IBKR`):** Las credenciales de acceso y 2FA (`IBKey`) nunca se escriben en `bot_live_config.json`; se autentican localmente en **IB Gateway** y el bot se conecta únicamente por socket interno (`127.0.0.1`).

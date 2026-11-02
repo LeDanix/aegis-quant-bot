@@ -30,3 +30,12 @@ repos:
         args: [--fix]
       # Run the formatter
       - id: ruff-format
+
+  # 3. Aegis-Quant Anti-Secrets Guard (Signal, Alpaca, IBKR, Live Config/State)
+  - repo: local
+    hooks:
+      - id: aegis-secret-guard
+        name: Aegis-Quant Anti-Secrets & Live Config Guard
+        entry: python3 -m aegis_quant.live.secret_guard
+        language: system
+        pass_filenames: true

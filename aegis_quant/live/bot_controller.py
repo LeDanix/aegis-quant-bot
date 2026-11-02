@@ -1425,6 +1425,7 @@ class LiveBotController:
                     self._pulse_lock.release()
 
         cfg = self.store.get_config()
+        public_cfg = self.store.get_public_config()
         broker = self._get_broker()
         conn_ok, conn_msg = broker.test_connection()
         state = broker.get_portfolio_snapshot()
@@ -1439,7 +1440,7 @@ class LiveBotController:
             "market_status_desc": t_info.get("market_status_desc", ""),
             "time_info": t_info,
             "market_pulse": self.market_pulse_cache,
-            "config": cfg,
+            "config": public_cfg,
             "broker_connection": {"ok": conn_ok, "message": conn_msg},
             "state": state,
             "live_scan": self.live_scan_cache or self.summary_data.get("live_scan", {}),

@@ -1836,13 +1836,14 @@
           </div>
           <div>
             <label for="cfg-alpaca-key" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">API Key ID</label>
-            <input type="text" id="cfg-alpaca-key" placeholder="PK..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+            <input type="text" id="cfg-alpaca-key" autocomplete="off" spellcheck="false" placeholder="PK..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
           </div>
           <div>
             <label for="cfg-alpaca-secret" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Secret Key</label>
-            <input type="password" id="cfg-alpaca-secret" placeholder="Secret Key..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+            <input type="password" id="cfg-alpaca-secret" autocomplete="off" placeholder="Secret Key..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
           </div>
         </div>
+        <p class="text-[11px] text-slate-400">Las claves guardadas se muestran enmascaradas (••••). Escribe un valor nuevo solo si deseas reemplazarlas.</p>
       </div>
 
       <!-- SECCIÓN 2: PARÁMETROS OPERATIVOS Y GESTIÓN DE CAPITAL -->
@@ -1897,9 +1898,9 @@
         </div>
 
         <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-          <label for="cfg-mobile-phone" class="block text-slate-700 dark:text-slate-200 font-semibold mb-1">Teléfono Móvil Destinatario</label>
-          <input type="tel" id="cfg-mobile-phone" placeholder="+34600000000" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-sm" />
-          <p class="text-[11px] text-slate-400 mt-1">Formato internacional con prefijo (+34 en España).</p>
+          <label for="cfg-mobile-phone" class="block text-slate-700 dark:text-slate-200 font-semibold mb-1">Teléfono / UUID Destinatario</label>
+          <input type="tel" id="cfg-mobile-phone" autocomplete="off" spellcheck="false" placeholder="+34600000000" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-sm" />
+          <p class="text-[11px] text-slate-400 mt-1">Formato internacional (+34...) o UUID de Signal. Se muestra protegido (••••) una vez guardado.</p>
         </div>
 
         <!-- Signal -->
@@ -1919,7 +1920,7 @@
             </div>
             <div>
               <label for="cfg-sig-apikey" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">API Key CallMeBot</label>
-              <input type="text" id="cfg-sig-apikey" placeholder="123456" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+              <input type="text" id="cfg-sig-apikey" autocomplete="off" spellcheck="false" placeholder="123456" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
             </div>
           </div>
 

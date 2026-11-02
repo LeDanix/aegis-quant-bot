@@ -244,7 +244,7 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
                 f"Parámetros actualizados en caliente desde la Web (Modo={updated.get('execution_mode')}, Bróker={updated.get('broker_provider')}, Capital=${updated.get('allocated_capital_usd'):,.0f}).",
                 "INFO",
             )
-            self._send_json({"ok": True, "config": updated, "status": ctrl.get_full_status()})
+            self._send_json({"ok": True, "config": ctrl.store.get_public_config(), "status": ctrl.get_full_status()})
             return
 
         self._send_json({"ok": False, "error": "Ruta POST no encontrada"}, 404)

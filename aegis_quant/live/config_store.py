@@ -13,6 +13,59 @@ import threading
 from datetime import datetime
 from typing import Any
 
+SENSITIVE_CONFIG_FIELDS: tuple[str, ...] = (
+    "alpaca_api_key",
+    "alpaca_secret_key",
+    "mobile_phone",
+    "signal_apikey",
+    "signal_recipient_phone",
+    "signal_sender_phone",
+    "telegram_bot_token",
+    "telegram_chat_id",
+)
+
+SENSITIVE_KEY_SUFFIXES: tuple[str, ...] = (
+    "_apikey",
+    "_api_key",
+    "_secret",
+    "_secret_key",
+    "_token",
+    "_password",
+)
+
+SECRET_MASK_MARKER = "••"
+
+
+def is_sensitive_config_key(key: str) -> bool:
+    """Indica si una clave de configuración contiene credenciales o datos sensibles."""
+    k_low = str(key).strip().lower()
+    return k_low in SENSITIVE_CONFIG_FIELDS or k_low.endswith(SENSITIVE_KEY_SUFFIXES)
+
+
+def is_masked_secret(value: Any) -> bool:
+    """Devuelve True si el valor procede de una representación ya enmascarada ('••••')."""
+    return isinstance(value, str) and SECRET_MASK_MARKER in value
+
+
+def mask_secret_value(value: Any) -> str:
+    """
+    Enmascara credenciales para la API Web sin exponer el secreto en claro.
+    Mantiene únicamente los últimos 2 caracteres en claves cortas (4–8) o 4 en largas (>8)
+    para confirmar visualmente que la credencial está cargada.
+    """
+    if value is None:
+        return ""
+    s = str(value).strip()
+    if not s:
+        return ""
+    if is_masked_secret(s):
+        return s
+    if len(s) <= 3:
+        return "••••••••"
+    if len(s) <= 8:
+        return f"••••••{s[-2:]}"
+    return f"••••••••{s[-4:]}"
+
 
 def atomic_write_json(path: str, data: Any) -> None:
     """
@@ -215,6 +268,14 @@ class BotConfigStore:
                     cfg["enabled_motors"].setdefault(mk, mv)
             return cfg
 
+    def get_public_config(self) -> dict[str, Any]:
+        """Devuelve una copia de la configuración con todas las credenciales enmascaradas para HTTP/UI."""
+        cfg = dict(self.get_config())
+        for k, v in list(cfg.items()):
+            if is_sensitive_config_key(k):
+                cfg[k] = mask_secret_value(v)
+        return cfg
+
     def update_config(self, updates: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             with open(self.config_path, encoding="utf-8") as f:
@@ -222,6 +283,9 @@ class BotConfigStore:
             for k, v in updates.items():
                 if k == "enabled_motors" and isinstance(v, dict):
                     cfg.setdefault("enabled_motors", {}).update(v)
+                elif is_sensitive_config_key(k) and is_masked_secret(v):
+                    # No sobrescribir el secreto real en disco si la UI reenvía la máscara '••••'
+                    continue
                 else:
                     cfg[k] = v
             cfg["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
