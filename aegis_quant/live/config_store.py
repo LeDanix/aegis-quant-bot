@@ -179,7 +179,7 @@ class BotConfigStore:
             "execution_mode": "AUTO_100",
             # Estado del demonio: True = Bot encendido vigilando horario | False = Bot parado
             "bot_running": True,
-            # Proveedor de Paper Trading: "LOCAL_PAPER" | "ALPACA_PAPER" | "IBKR_PAPER"
+            # Proveedor de bróker: "LOCAL_PAPER" | "ALPACA_PAPER" | "IBKR_PAPER" | "IBKR_LIVE" | "ALPACA_LIVE"
             "broker_provider": "LOCAL_PAPER",
             # Parámetros de capital y riesgo editables en caliente desde la web
             "allocated_capital_usd": 10000.0,
@@ -209,6 +209,13 @@ class BotConfigStore:
             "alpaca_api_key": "",
             "alpaca_secret_key": "",
             "alpaca_endpoint": "https://paper-api.alpaca.markets",
+            # Parámetros locales de IB Gateway (credenciales aisladas en deploy/ib-gateway/.env.ibgateway)
+            "ibkr_host": "127.0.0.1",
+            "ibkr_paper_port": 4002,
+            "ibkr_live_port": 4001,
+            "ibkr_client_id": 10,
+            "ibkr_exchange": "TGATE",
+            "ibkr_limit_collar_bps": 8.0,
             # Mobile Alert Channel (Signal Messenger)
             "mobile_phone": "",
             "signal_api_url": "https://api.callmebot.com/signal/send.php",
@@ -288,6 +295,9 @@ class BotConfigStore:
                     continue
                 else:
                     cfg[k] = v
+            if "broker_provider" in updates and "environment" not in updates:
+                prov = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
+                cfg["environment"] = "LIVE_REAL" if prov in ("IBKR_LIVE", "ALPACA_LIVE") else "PAPER"
             cfg["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             atomic_write_json(self.config_path, cfg)
 

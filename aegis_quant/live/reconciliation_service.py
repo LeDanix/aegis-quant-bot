@@ -40,6 +40,14 @@ class StateReconciliationService:
     TOLERANCE_QTY: float = 1e-4
     TOLERANCE_CASH_PCT: float = 1.0  # 1% de desviación admisible por comisiones pendientes o tipo de cambio
 
+    @staticmethod
+    def _pos_qty(pos: dict[str, Any]) -> float:
+        """Extrae la cantidad de participaciones admitiendo 'qty' (adaptadores en vivo) y 'shares'."""
+        raw = pos.get("qty")
+        if raw is None:
+            raw = pos.get("shares", 0.0)
+        return float(raw or 0.0)
+
     @classmethod
     def _check_missing_and_mismatch(
         cls,
@@ -48,7 +56,7 @@ class StateReconciliationService:
     ) -> list[DiscrepancyItem]:
         discrepancies: list[DiscrepancyItem] = []
         for sym, l_pos in local_map.items():
-            l_qty = float(l_pos.get("shares", 0.0))
+            l_qty = cls._pos_qty(l_pos)
             if sym not in broker_map:
                 if l_qty > cls.TOLERANCE_QTY:
                     discrepancies.append(
@@ -61,7 +69,7 @@ class StateReconciliationService:
                         )
                     )
             else:
-                b_qty = float(broker_map[sym].get("shares", 0.0))
+                b_qty = cls._pos_qty(broker_map[sym])
                 if abs(l_qty - b_qty) > cls.TOLERANCE_QTY:
                     discrepancies.append(
                         DiscrepancyItem(
@@ -82,7 +90,7 @@ class StateReconciliationService:
     ) -> list[DiscrepancyItem]:
         discrepancies: list[DiscrepancyItem] = []
         for sym, b_pos in broker_map.items():
-            b_qty = float(b_pos.get("shares", 0.0))
+            b_qty = cls._pos_qty(b_pos)
             if sym not in local_map and b_qty > cls.TOLERANCE_QTY:
                 discrepancies.append(
                     DiscrepancyItem(

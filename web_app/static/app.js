@@ -2921,11 +2921,12 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
               </thead>
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                 <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">SPY (S&amp;P 500)</td><td class="p-2 text-brand-700 dark:text-brand-300">SPYL / SXR8</td><td class="p-2">IE000XZSV718</td><td class="p-2 text-slate-500">SPDR S&amp;P 500 UCITS ETF</td></tr>
-                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">QQQ (Nasdaq 100)</td><td class="p-2 text-brand-700 dark:text-brand-300">EQQQ</td><td class="p-2">IE0032077012</td><td class="p-2 text-slate-500">Invesco EQQQ Nasdaq-100 UCITS</td></tr>
-                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">GLD (Oro Físico)</td><td class="p-2 text-brand-700 dark:text-brand-300">4GLD / SGLD</td><td class="p-2">DE000A0S9GB0</td><td class="p-2 text-slate-500">Xetra-Gold / Invesco Physical Gold</td></tr>
-                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">TLT (Bonos 20+)</td><td class="p-2 text-brand-700 dark:text-brand-300">DTLA</td><td class="p-2">IE00BFM6TC58</td><td class="p-2 text-slate-500">iShares $ Treasury Bond 20+yr</td></tr>
-                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">USO (Petróleo)</td><td class="p-2 text-brand-700 dark:text-brand-300">CRUD</td><td class="p-2">GB00B15KXV33</td><td class="p-2 text-slate-500">WisdomTree WTI Crude Oil ETC</td></tr>
-                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">ZS (Soja Agrícola)</td><td class="p-2 text-brand-700 dark:text-brand-300">SOYB</td><td class="p-2">GB00B15KY211</td><td class="p-2 text-slate-500">WisdomTree Soybeans ETC</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">QQQ (Nasdaq 100)</td><td class="p-2 text-brand-700 dark:text-brand-300">XNAS / EQQQ</td><td class="p-2">IE00BMFKG444</td><td class="p-2 text-slate-500">Xtrackers Nasdaq 100 UCITS 1C</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">GLD (Oro Físico)</td><td class="p-2 text-brand-700 dark:text-brand-300">PPFB / 4GLD</td><td class="p-2">IE00B4ND3602</td><td class="p-2 text-slate-500">iShares Physical Gold ETC</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">TLT (Bonos 20+)</td><td class="p-2 text-brand-700 dark:text-brand-300">IUSV / DTLA</td><td class="p-2">IE00BFM6TC58</td><td class="p-2 text-slate-500">iShares $ Treasury Bond 20+yr</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">USO (Petróleo)</td><td class="p-2 text-brand-700 dark:text-brand-300">OD7F / CRUD</td><td class="p-2">GB00B15KXV33</td><td class="p-2 text-slate-500">WisdomTree WTI Crude Oil ETC</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">ZS (Soja Agrícola)</td><td class="p-2 text-brand-700 dark:text-brand-300">OD7Z / SOYB</td><td class="p-2">GB00B15KY542</td><td class="p-2 text-slate-500">WisdomTree Soybeans ETC</td></tr>
+                <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">BTC (Bitcoin ETP)</td><td class="p-2 text-brand-700 dark:text-brand-300">21BC / BTCE</td><td class="p-2">CH1199067054</td><td class="p-2 text-slate-500">21Shares Bitcoin Core ETP</td></tr>
                 <tr><td class="p-2 font-bold text-slate-900 dark:text-slate-100">M3 Cortos (-1x)</td><td class="p-2 text-brand-700 dark:text-brand-300">DXS3</td><td class="p-2">LU0322251520</td><td class="p-2 text-slate-500">Xtrackers S&amp;P 500 Inverse Daily (-1x)</td></tr>
               </tbody>
             </table>
@@ -4660,11 +4661,32 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
   }
 }
 
+function formatBrokerProviderLabel(provider) {
+  const p = String(provider || 'LOCAL_PAPER').toUpperCase();
+  if (p === 'IBKR_PAPER') return 'IBKR Paper (UCITS)';
+  if (p === 'IBKR_LIVE') return 'IBKR Real (UCITS)';
+  if (p === 'ALPACA_PAPER') return 'Alpaca Paper';
+  if (p === 'ALPACA_LIVE') return 'Alpaca Real';
+  return 'Paper Local';
+}
+
+function syncBrokerConfigPanels() {
+  const sel = document.getElementById('cfg-broker-provider');
+  const prov = String(sel?.value || 'LOCAL_PAPER').toUpperCase();
+  const ibkrPanel = document.getElementById('panel-ibkr-config');
+  const alpacaPanel = document.getElementById('panel-alpaca-config');
+  const isIbkr = prov === 'IBKR_PAPER' || prov === 'IBKR_LIVE';
+  const isAlpaca = prov === 'ALPACA_PAPER' || prov === 'ALPACA_LIVE';
+  if (ibkrPanel) ibkrPanel.classList.toggle('hidden', !isIbkr);
+  if (alpacaPanel) alpacaPanel.classList.toggle('hidden', !isAlpaca);
+}
+
 function renderLiveControlCenter(data, populateForm = false) {
   if (data?.config) {
     const resetPanel = document.getElementById('panel-reset-paper');
     if (resetPanel) {
-      const isPaper = data.config.broker_provider === 'LOCAL_PAPER' || data.config.broker_provider === 'ALPACA_PAPER';
+      const prov = String(data.config.broker_provider || 'LOCAL_PAPER').toUpperCase();
+      const isPaper = prov === 'LOCAL_PAPER' || prov === 'ALPACA_PAPER' || prov === 'IBKR_PAPER';
       resetPanel.style.display = isPaper ? 'flex' : 'none';
     }
   }
@@ -4672,6 +4694,8 @@ function renderLiveControlCenter(data, populateForm = false) {
   const cfg = data.config;
   const state = data.state;
   const acct = state.account || {};
+  const isEurAcct = String(acct.currency || 'USD').toUpperCase() === 'EUR';
+  const fmtAcct = isEurAcct ? fmtEUR : fmtUSD;
   const conn = data.broker_connection || { ok: true, message: '' };
 
   // 1. Indicadores de Cabecera
@@ -4691,9 +4715,7 @@ function renderLiveControlCenter(data, populateForm = false) {
       : 'Pausado';
   }
   if (hdrBroker) {
-    hdrBroker.textContent = cfg.broker_provider === 'ALPACA_PAPER'
-      ? 'Alpaca Paper'
-      : (cfg.broker_provider === 'ALPACA_LIVE' ? 'Bróker Real' : 'Paper Local');
+    hdrBroker.textContent = formatBrokerProviderLabel(cfg.broker_provider);
   }
 
   const totalEq = Number(acct.total_equity_usd || 10000);
@@ -4701,7 +4723,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   const totalRet = Number(acct.total_return_pct || 0);
 
   if (hdrMobStatus) {
-    hdrMobStatus.textContent = `${botRunning ? 'Activo' : 'Pausado'} · ${fmtUSD(totalEq)} (${fmtPct(totalRet)})`;
+    hdrMobStatus.textContent = `${botRunning ? 'Activo' : 'Pausado'} · ${fmtAcct(totalEq)} (${fmtPct(totalRet)})`;
   }
 
   // 2. Barra de Estado Operativo
@@ -4728,9 +4750,7 @@ function renderLiveControlCenter(data, populateForm = false) {
 
   const brokerBadge = document.getElementById('pt-broker-badge');
   if (brokerBadge) {
-    brokerBadge.textContent = cfg.broker_provider === 'ALPACA_PAPER'
-      ? 'Alpaca Paper'
-      : (cfg.broker_provider === 'ALPACA_LIVE' ? 'Bróker Real' : 'Paper Local');
+    brokerBadge.textContent = formatBrokerProviderLabel(cfg.broker_provider);
   }
 
   const connMsg = document.getElementById('pt-connection-msg');
@@ -4766,11 +4786,11 @@ function renderLiveControlCenter(data, populateForm = false) {
 
   // 4. Métricas de Cuenta
   const eqEl = document.getElementById('pt-total-equity');
-  if (eqEl) eqEl.textContent = fmtUSD(totalEq);
+  if (eqEl) eqEl.textContent = fmtAcct(totalEq);
 
   const retEl = document.getElementById('pt-total-ret');
   if (retEl) {
-    retEl.textContent = `${fmtPct(totalRet)} (Base ${fmtUSD(initialCap)})`;
+    retEl.textContent = `${fmtPct(totalRet)} (Base ${fmtAcct(initialCap)})`;
     retEl.className = `kpi-num text-[11px] sm:text-xs font-mono mt-0.5 font-semibold truncate ${
       totalRet >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'
     }`;
@@ -4781,13 +4801,13 @@ function renderLiveControlCenter(data, populateForm = false) {
   const positions = state.positions || [];
 
   const posValEl = document.getElementById('pt-pos-value');
-  if (posValEl) posValEl.textContent = fmtUSD(posValNum);
+  if (posValEl) posValEl.textContent = fmtAcct(posValNum);
 
   const posCountEl = document.getElementById('pt-pos-count');
   if (posCountEl) posCountEl.textContent = `${positions.length} ${positions.length === 1 ? 'posición activa' : 'posiciones activas'}`;
 
   const cashEl = document.getElementById('pt-cash-value');
-  if (cashEl) cashEl.textContent = fmtUSD(cashNum);
+  if (cashEl) cashEl.textContent = fmtAcct(cashNum);
 
   const ddVal = Number(acct.current_dd_pct || 0);
   const ddEl = document.getElementById('pt-dd-value');
@@ -4804,9 +4824,9 @@ function renderLiveControlCenter(data, populateForm = false) {
   const mobEq = document.getElementById('cartera-mob-equity');
   const mobInv = document.getElementById('cartera-mob-invested');
   const mobCash = document.getElementById('cartera-mob-cash');
-  if (mobEq) mobEq.textContent = fmtUSD(totalEq);
-  if (mobInv) mobInv.textContent = fmtUSD(posValNum);
-  if (mobCash) mobCash.textContent = fmtUSD(cashNum);
+  if (mobEq) mobEq.textContent = fmtAcct(totalEq);
+  if (mobInv) mobInv.textContent = fmtAcct(posValNum);
+  if (mobCash) mobCash.textContent = fmtAcct(cashNum);
 
   const carteraPosBadge = document.getElementById('cartera-pos-badge');
   if (carteraPosBadge) carteraPosBadge.textContent = `${positions.length} ${positions.length === 1 ? 'abierta' : 'abiertas'}`;
@@ -4854,8 +4874,8 @@ function renderLiveControlCenter(data, populateForm = false) {
               <td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${dirCls}">${escHtml(p.direction)}</span></td>
               <td class="py-2.5 px-3 font-sans text-xs text-slate-700 dark:text-slate-300">${escHtml(p.motor)}</td>
               <td class="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">${p.qty}</td>
-              <td class="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">$${p.current_price}</td>
-              <td class="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100">${fmtUSD(p.market_value_usd)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-700 dark:text-slate-300">${fmtAcct(p.current_price)}</td>
+              <td class="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-slate-100">${fmtAcct(p.market_value_usd)}</td>
               <td class="py-2.5 px-3 text-right font-bold text-brand-800 dark:text-brand-300">${p.weight_pct}%</td>
             </tr>
           `;
@@ -4885,13 +4905,13 @@ function renderLiveControlCenter(data, populateForm = false) {
                   </div>
                 </div>
                 <div class="text-right font-mono tabular-nums shrink-0">
-                  <div class="text-sm font-bold text-slate-900 dark:text-slate-100">${fmtUSD(p.market_value_usd)}</div>
+                  <div class="text-sm font-bold text-slate-900 dark:text-slate-100">${fmtAcct(p.market_value_usd)}</div>
                   <div class="text-xs font-bold text-brand-700 dark:text-brand-300">${p.weight_pct}% cartera</div>
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 <div>Participaciones: <b class="text-slate-900 dark:text-slate-100">${p.qty}</b></div>
-                <div class="text-right">Precio: <b class="text-slate-900 dark:text-slate-100">$${p.current_price}</b></div>
+                <div class="text-right">Precio: <b class="text-slate-900 dark:text-slate-100">${fmtAcct(p.current_price)}</b></div>
               </div>
               <div class="w-full h-1.5 rounded bg-slate-200 dark:bg-slate-700 overflow-hidden">
                 <div class="h-full rounded bg-brand-700 dark:bg-brand-500" style="width:${barW}%"></div>
@@ -4929,7 +4949,7 @@ function renderLiveControlCenter(data, populateForm = false) {
               <td class="py-2 px-3 text-slate-500 dark:text-slate-400 text-[11px]">${escHtml(o.time)}</td>
               <td class="py-2 px-3 font-bold ${sideCls}">${escHtml(o.side)}</td>
               <td class="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">${escHtml(o.symbol)}</td>
-              <td class="py-2 px-3 text-right text-slate-700 dark:text-slate-200">${fmtUSD(o.notional_usd)}</td>
+              <td class="py-2 px-3 text-right text-slate-700 dark:text-slate-200">${(String(o.currency || '').toUpperCase() === 'EUR' ? fmtEUR : fmtAcct)(o.notional_usd)}</td>
               <td class="py-2 px-3 font-sans text-[11px] text-slate-600 dark:text-slate-300">${escHtml(o.motor)}</td>
               <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-bold border border-brand-200 dark:border-brand-800">${escHtml(o.status)}</span></td>
             </tr>
@@ -4952,7 +4972,7 @@ function renderLiveControlCenter(data, populateForm = false) {
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${sidePill}">${escHtml(o.side)}</span>
                   <span class="font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(o.symbol)}</span>
                 </div>
-                <span class="font-bold text-xs text-slate-900 dark:text-slate-100">${fmtUSD(o.notional_usd)}</span>
+                <span class="font-bold text-xs text-slate-900 dark:text-slate-100">${(String(o.currency || '').toUpperCase() === 'EUR' ? fmtEUR : fmtAcct)(o.notional_usd)}</span>
               </div>
               <div class="flex items-center justify-between gap-2 text-[11px]">
                 <span class="font-mono tabular-nums text-slate-400">${escHtml(o.time)} · ${escHtml(o.motor || '')}</span>
@@ -5015,6 +5035,12 @@ function renderLiveControlCenter(data, populateForm = false) {
     setVal('cfg-alpaca-endpoint', cfg.alpaca_endpoint || 'https://paper-api.alpaca.markets');
     setVal('cfg-alpaca-key', cfg.alpaca_api_key || '');
     setVal('cfg-alpaca-secret', cfg.alpaca_secret_key || '');
+    setVal('cfg-ibkr-host', cfg.ibkr_host || '127.0.0.1');
+    setVal('cfg-ibkr-paper-port', cfg.ibkr_paper_port || 4002);
+    setVal('cfg-ibkr-live-port', cfg.ibkr_live_port || 4001);
+    setVal('cfg-ibkr-exchange', cfg.ibkr_exchange || 'TGATE');
+    setVal('cfg-ibkr-collar-bps', cfg.ibkr_limit_collar_bps ?? 8);
+    syncBrokerConfigPanels();
 
     setVal('cfg-mobile-phone', cfg.mobile_phone || cfg.signal_recipient_phone || '');
     setVal('cfg-sig-url', cfg.signal_api_url || 'https://api.callmebot.com/signal/send.php');
@@ -5081,6 +5107,11 @@ async function saveLiveConfigFromUI(fromModal = false) {
     alpaca_endpoint: getVal('cfg-alpaca-endpoint'),
     alpaca_api_key: getVal('cfg-alpaca-key'),
     alpaca_secret_key: getVal('cfg-alpaca-secret'),
+    ibkr_host: getVal('cfg-ibkr-host') || '127.0.0.1',
+    ibkr_paper_port: getNum('cfg-ibkr-paper-port') || 4002,
+    ibkr_live_port: getNum('cfg-ibkr-live-port') || 4001,
+    ibkr_exchange: getVal('cfg-ibkr-exchange') || 'TGATE',
+    ibkr_limit_collar_bps: getNum('cfg-ibkr-collar-bps') || 8.0,
     mobile_phone: mobilePhone,
     signal_recipient_phone: mobilePhone,
     signal_api_url: getVal('cfg-sig-url'),

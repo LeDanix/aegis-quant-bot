@@ -18,6 +18,11 @@ echo " Directorio del proyecto: ${PROJECT_DIR}"
 echo " Usuario de ejecución   : ${RUN_USER}"
 echo "=============================================================================="
 
+PYTHON_BIN="${PROJECT_DIR}/.venv/bin/python"
+if [ ! -x "${PYTHON_BIN}" ]; then
+    PYTHON_BIN="/usr/bin/python3"
+fi
+
 # 1. Crear unidad systemd con auto-reinicio ante cortes de luz o caídas
 cat <<EOF > "${SERVICE_FILE}"
 [Unit]
@@ -29,7 +34,7 @@ Wants=network-online.target
 Type=simple
 User=${RUN_USER}
 WorkingDirectory=${PROJECT_DIR}
-ExecStart=/usr/bin/python3 ${PROJECT_DIR}/web_app/server.py 8085
+ExecStart=${PYTHON_BIN} ${PROJECT_DIR}/web_app/server.py 8085
 Restart=always
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

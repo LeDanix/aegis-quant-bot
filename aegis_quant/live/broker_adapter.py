@@ -702,3 +702,11 @@ class AlpacaPaperBrokerAdapter(BaseBrokerAdapter):
                 return True, msg
         except Exception as exc:
             return False, f"Error al liquidar en Alpaca: {exc}"
+
+
+def __getattr__(name: str) -> Any:
+    if name in ("IBKRBrokerAdapter", "IBKRPaperBrokerAdapter"):
+        from aegis_quant.live.ibkr_adapter import IBKRBrokerAdapter
+
+        return IBKRBrokerAdapter
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -48,3 +48,6 @@ data/research_cache/
 data/cache_etf_hourly/
 data/.tmp_*.json
 .env
+.env.*
+!.env.*.example
+deploy/ib-gateway/.env.ibgateway

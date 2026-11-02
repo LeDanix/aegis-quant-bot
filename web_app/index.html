@@ -1811,8 +1811,10 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="cfg-broker-provider" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Bróker Activo</label>
-            <select id="cfg-broker-provider" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-slate-100 font-medium">
+            <select id="cfg-broker-provider" onchange="syncBrokerConfigPanels()" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-slate-100 font-medium">
               <option value="LOCAL_PAPER">Simulador Paper Local (Sin riesgo · $10,000)</option>
+              <option value="IBKR_PAPER">Interactive Brokers Paper · IB Gateway (:4002 · UCITS EUR)</option>
+              <option value="IBKR_LIVE">Interactive Brokers Real · IB Gateway (:4001 · UCITS EUR)</option>
               <option value="ALPACA_PAPER">Alpaca Paper Trading API (Entorno pruebas)</option>
               <option value="ALPACA_LIVE">Alpaca Live API / Conector Real</option>
             </select>
@@ -1826,24 +1828,75 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label for="cfg-alpaca-endpoint" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Endpoint API</label>
-            <select id="cfg-alpaca-endpoint" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-800 dark:text-slate-100 font-mono">
-              <option value="https://paper-api.alpaca.markets">Paper (paper-api.alpaca.markets)</option>
-              <option value="https://api.alpaca.markets">Live (api.alpaca.markets)</option>
-            </select>
+        <!-- Panel IBKR (IB Gateway Docker local) -->
+        <div id="panel-ibkr-config" class="p-4 rounded-md border border-brand-200 dark:border-brand-800 bg-brand-50/50 dark:bg-slate-800 space-y-3 hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-brand-600"></span>
+              <h4 class="font-bold text-brand-900 dark:text-brand-200 text-xs uppercase tracking-wide">Interactive Brokers · IB Gateway Local (UCITS EUR)</h4>
+            </div>
+            <span class="text-[11px] text-brand-800 dark:text-brand-300 font-mono">Loopback Seguro</span>
           </div>
-          <div>
-            <label for="cfg-alpaca-key" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">API Key ID</label>
-            <input type="text" id="cfg-alpaca-key" autocomplete="off" spellcheck="false" placeholder="PK..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div>
+              <label for="cfg-ibkr-host" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Host Gateway</label>
+              <input type="text" id="cfg-ibkr-host" value="127.0.0.1" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+            </div>
+            <div>
+              <label for="cfg-ibkr-paper-port" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Puerto Paper</label>
+              <input type="number" id="cfg-ibkr-paper-port" value="4002" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs" />
+            </div>
+            <div>
+              <label for="cfg-ibkr-exchange" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Mercado Primario</label>
+              <select id="cfg-ibkr-exchange" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs">
+                <option value="TGATE">Tradegate (TGATE · 08:00–22:00 CET)</option>
+                <option value="SMART">IBKR SMART Routing (EUR)</option>
+                <option value="IBIS">Xetra / IBIS (09:00–17:30 CET)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfg-ibkr-collar-bps" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Collar Límite (bps)</label>
+              <input type="number" id="cfg-ibkr-collar-bps" step="1" value="8" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono tabular-nums text-xs" />
+            </div>
           </div>
-          <div>
-            <label for="cfg-alpaca-secret" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Secret Key</label>
-            <input type="password" id="cfg-alpaca-secret" autocomplete="off" placeholder="Secret Key..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+
+          <input type="hidden" id="cfg-ibkr-live-port" value="4001" />
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
+            Por seguridad, el usuario y contraseña de IBKR jamás se introducen en la Web ni en JSON: residen aislados en <code>deploy/ib-gateway/.env.ibgateway</code> (permisos 0600). Candado activo: <code>IBKR_PAPER</code> exige cuenta <code>DU...</code>.
+          </p>
+
+          <div class="flex flex-wrap justify-end gap-2 pt-1">
+            <button onclick="triggerLiveAction('TEST_IBKR_CONTRACTS')" type="button" class="touch-target px-3 py-2 sm:py-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition">
+              Verificar Contratos UCITS
+            </button>
+            <button onclick="triggerLiveAction('TEST_IBKR_CONNECTION')" type="button" class="touch-target px-3.5 py-2 sm:py-1.5 rounded-md bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition">
+              Probar Conexión IBKR
+            </button>
           </div>
         </div>
-        <p class="text-[11px] text-slate-400">Las claves guardadas se muestran enmascaradas (••••). Escribe un valor nuevo solo si deseas reemplazarlas.</p>
+
+        <!-- Panel Alpaca -->
+        <div id="panel-alpaca-config" class="space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="cfg-alpaca-endpoint" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Endpoint API</label>
+              <select id="cfg-alpaca-endpoint" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-800 dark:text-slate-100 font-mono">
+                <option value="https://paper-api.alpaca.markets">Paper (paper-api.alpaca.markets)</option>
+                <option value="https://api.alpaca.markets">Live (api.alpaca.markets)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfg-alpaca-key" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">API Key ID</label>
+              <input type="text" id="cfg-alpaca-key" autocomplete="off" spellcheck="false" placeholder="PK..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+            </div>
+            <div>
+              <label for="cfg-alpaca-secret" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Secret Key</label>
+              <input type="password" id="cfg-alpaca-secret" autocomplete="off" placeholder="Secret Key..." class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">Las claves guardadas se muestran enmascaradas (••••). Escribe un valor nuevo solo si deseas reemplazarlas.</p>
+        </div>
       </div>
 
       <!-- SECCIÓN 2: PARÁMETROS OPERATIVOS Y GESTIÓN DE CAPITAL -->
@@ -1948,6 +2001,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261102a"></script>
+  <script src="/static/app.js?v=20261102b"></script>
 </body>
 </html>

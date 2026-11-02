@@ -89,11 +89,27 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
+    "XNAS": {
+        "ucits_ticker": "XNAS",
+        "primary_ucits": "XNAS",
+        "isin": "IE00BMFKG444",
+        "issuer": "Xtrackers Nasdaq 100 UCITS ETF 1C (Acc)",
+        "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
     "GLD": {
         "ucits_ticker": "4GLD / SGLD",
         "primary_ucits": "SGLD",
         "isin": "IE00B579F325",
         "issuer": "Invesco Physical Gold ETC",
+        "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
+    "PPFB": {
+        "ucits_ticker": "PPFB",
+        "primary_ucits": "PPFB",
+        "isin": "IE00B4ND3602",
+        "issuer": "iShares Physical Gold ETC",
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
@@ -114,7 +130,7 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "currency": "EUR",
     },
     "TLT": {
-        "ucits_ticker": "DTLA",
+        "ucits_ticker": "DTLA / IUSV",
         "primary_ucits": "DTLA",
         "isin": "IE00BFM6TC58",
         "issuer": "iShares USD Treasury Bond 20+yr UCITS ETF (Acc)",
@@ -129,8 +145,16 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
+    "IUSV": {
+        "ucits_ticker": "IUSV",
+        "primary_ucits": "IUSV",
+        "isin": "IE00BFM6TC58",
+        "issuer": "iShares USD Treasury Bond 20+yr UCITS ETF (Acc)",
+        "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
     "USO": {
-        "ucits_ticker": "CRUD",
+        "ucits_ticker": "CRUD / OD7F",
         "primary_ucits": "CRUD",
         "isin": "GB00B15KXV33",
         "issuer": "WisdomTree WTI Crude Oil ETC",
@@ -145,10 +169,18 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
+    "OD7F": {
+        "ucits_ticker": "OD7F",
+        "primary_ucits": "OD7F",
+        "isin": "GB00B15KXV33",
+        "issuer": "WisdomTree WTI Crude Oil ETC",
+        "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
     "ZS": {
-        "ucits_ticker": "SOYB",
+        "ucits_ticker": "SOYB / OD7Z",
         "primary_ucits": "SOYB",
-        "isin": "GB00B15KY211",
+        "isin": "GB00B15KY542",
         "issuer": "WisdomTree Soybeans ETC",
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
@@ -156,7 +188,15 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
     "SOYB": {
         "ucits_ticker": "SOYB",
         "primary_ucits": "SOYB",
-        "isin": "GB00B15KY211",
+        "isin": "GB00B15KY542",
+        "issuer": "WisdomTree Soybeans ETC",
+        "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
+    "OD7Z": {
+        "ucits_ticker": "OD7Z",
+        "primary_ucits": "OD7Z",
+        "isin": "GB00B15KY542",
         "issuer": "WisdomTree Soybeans ETC",
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
@@ -633,9 +673,10 @@ class SpanishTaxAuditor:
         current_equity_usd: float | None = None,
         prior_loss_carryforward_eur: float = 0.0,
         reference_date: str | None = None,
+        current_equity_eur: float | None = None,
     ) -> dict[str, Any]:
         entries = self.load_ledger_entries(env=env)
-        if current_equity_usd is None:
+        if current_equity_usd is None and current_equity_eur is None:
             state_file = "bot_live_state_real.json" if env == "LIVE_REAL" else "bot_live_state.json"
             state_path = os.path.join(self.data_dir, state_file)
             current_equity_usd = 10000.0
@@ -643,7 +684,12 @@ class SpanishTaxAuditor:
                 try:
                     with open(state_path, encoding="utf-8") as sf:
                         st = json.load(sf)
-                        current_equity_usd = float(st.get("account", {}).get("total_equity_usd", 10000.0))
+                        acct = st.get("account", {})
+                        if str(acct.get("currency", "USD")).upper() == "EUR":
+                            current_equity_eur = float(acct.get("total_equity_eur", acct.get("total_equity_usd", 0.0)))
+                            current_equity_usd = current_equity_eur
+                        else:
+                            current_equity_usd = float(acct.get("total_equity_usd", 10000.0))
                 except Exception:
                     pass
 
@@ -651,9 +697,10 @@ class SpanishTaxAuditor:
             entries=entries,
             env=env,
             tax_year=tax_year,
-            current_equity_usd=current_equity_usd,
+            current_equity_usd=current_equity_usd if current_equity_usd is not None else 10000.0,
             prior_loss_carryforward_eur=prior_loss_carryforward_eur,
             reference_date=reference_date,
+            current_equity_eur=current_equity_eur,
         )
 
     def audit_entries(
@@ -664,6 +711,7 @@ class SpanishTaxAuditor:
         current_equity_usd: float = 10000.0,
         prior_loss_carryforward_eur: float = 0.0,
         reference_date: str | None = None,
+        current_equity_eur: float | None = None,
     ) -> dict[str, Any]:
         ref_iso = (reference_date or date.today().isoformat())[:10]
         open_long_lots: dict[str, list[_OpenFifoLot]] = {}
@@ -908,7 +956,10 @@ class SpanishTaxAuditor:
 
         # Monitor Modelo 720 (50.000 EUR en cuentas/valores en el extranjero)
         fx_today = self.fx_provider.get_eur_usd_rate(ref_iso)
-        equity_eur = round(float(current_equity_usd) / max(0.2, fx_today), 2)
+        if current_equity_eur is not None:
+            equity_eur = round(float(current_equity_eur), 2)
+        else:
+            equity_eur = round(float(current_equity_usd) / max(0.2, fx_today), 2)
         m720_pct = round(min(999.0, (equity_eur / MODELO_720_THRESHOLD_EUR) * 100.0), 1)
         m720_required = equity_eur >= MODELO_720_THRESHOLD_EUR
 

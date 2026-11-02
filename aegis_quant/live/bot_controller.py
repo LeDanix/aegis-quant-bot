@@ -32,6 +32,7 @@ from aegis_quant.live.broker_adapter import (
     LocalPaperBrokerAdapter,
 )
 from aegis_quant.live.config_store import BotConfigStore
+from aegis_quant.live.ibkr_adapter import IBKRBrokerAdapter
 from aegis_quant.live.notifier_service import MultiChannelNotifier
 from aegis_quant.live.order_manager import IdempotentOrderManager
 from aegis_quant.live.reconciliation_service import StateReconciliationService
@@ -513,10 +514,14 @@ class LiveBotController:
         return pulse
 
     def _get_broker(self) -> BaseBrokerAdapter:
-        """Instancia el adaptador de bróker configurado (Local Paper o Alpaca Paper)."""
+        """Instancia el adaptador de bróker configurado (Local Paper, Alpaca o Interactive Brokers)."""
         cfg = self.store.get_config()
-        provider = cfg.get("broker_provider", "LOCAL_PAPER")
-        if provider == "ALPACA_PAPER":
+        provider = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
+        if provider == "IBKR_PAPER":
+            return IBKRBrokerAdapter(self.store, self.latest_prices, mode="PAPER")
+        if provider == "IBKR_LIVE":
+            return IBKRBrokerAdapter(self.store, self.latest_prices, mode="LIVE_REAL")
+        if provider in ("ALPACA_PAPER", "ALPACA_LIVE"):
             return AlpacaPaperBrokerAdapter(self.store, self.latest_prices)
         return LocalPaperBrokerAdapter(self.store, self.latest_prices)
 
@@ -1203,16 +1208,23 @@ class LiveBotController:
                 breached = (curr_px <= b_stop) if direction == "LONG" else (curr_px >= b_stop)
                 if breached:
                     int_sym = p["internal_symbol"]
-                    int_trig = (
-                        round(curr_px * 45.0, 2) if (int_sym == "ZS" and p["broker_symbol"] == "SOYB") else curr_px
-                    )
+                    b_sym = str(p.get("broker_symbol", "")).upper()
+                    if str(p.get("currency", "USD")).upper() == "EUR" and int_stop > 0.0 and b_stop > 0.0:
+                        if b_sym == "DXS3":
+                            int_trig = round(int_stop * (b_stop / max(0.01, curr_px)), 2)
+                        else:
+                            int_trig = round(int_stop * (curr_px / b_stop), 2)
+                    elif int_sym == "ZS" and b_sym == "SOYB":
+                        int_trig = round(curr_px * 45.0, 2)
+                    else:
+                        int_trig = curr_px
                     breached_map[int_sym] = {
                         "date": today_ny_str,
                         "time_ny": hhmm_ny,
                         "symbol": int_sym,
                         "broker_symbol": p["broker_symbol"],
                         "motor": tac_motor,
-                        "direction": direction,
+                        "direction": "SHORT" if b_sym == "DXS3" else direction,
                         "stop_price": b_stop,
                         "internal_stop_price": int_stop,
                         "trigger_price": curr_px,
@@ -1531,6 +1543,24 @@ class LiveBotController:
         self.store.append_log(f"Mobile notification test: {msg}", "INFO" if ok else "WARN")
         return {"ok": ok, "message": msg}
 
+    def _action_test_ibkr_connection(self, payload: dict[str, Any]) -> dict[str, Any]:
+        cfg = self.store.get_config()
+        req_mode = str(payload.get("ibkr_mode") or "").upper()
+        if req_mode not in ("PAPER", "LIVE_REAL"):
+            req_mode = "LIVE_REAL" if str(cfg.get("broker_provider", "")).upper() == "IBKR_LIVE" else "PAPER"
+        adapter = IBKRBrokerAdapter(self.store, self.latest_prices, mode=req_mode)
+        ok, msg = adapter.test_connection()
+        self.store.append_log(f"Diagnóstico IBKR ({adapter.broker_label}): {msg}", "SUCCESS" if ok else "WARN")
+        return {"ok": ok, "message": msg}
+
+    def _action_test_ibkr_contracts(self, payload: dict[str, Any]) -> dict[str, Any]:
+        cfg = self.store.get_config()
+        req_mode = str(payload.get("ibkr_mode") or "").upper()
+        if req_mode not in ("PAPER", "LIVE_REAL"):
+            req_mode = "LIVE_REAL" if str(cfg.get("broker_provider", "")).upper() == "IBKR_LIVE" else "PAPER"
+        adapter = IBKRBrokerAdapter(self.store, self.latest_prices, mode=req_mode)
+        return adapter.verify_ucits_contracts()
+
     def handle_action(self, action_payload: dict[str, Any]) -> dict[str, Any]:
         """Procesa cualquier acción interactiva enviada desde la Web o Móvil mediante despacho limpio."""
         action = action_payload.get("action", "")
@@ -1544,6 +1574,8 @@ class LiveBotController:
             "RESET_ACCOUNT": lambda _: self._action_reset_account(),
             "TEST_SIGNAL": lambda _: self._action_test_signal(),
             "TEST_NOTIFICATION": lambda _: self._action_test_notification(),
+            "TEST_IBKR_CONNECTION": self._action_test_ibkr_connection,
+            "TEST_IBKR_CONTRACTS": self._action_test_ibkr_contracts,
             "RECONCILE_NOW": lambda _: self.reconcile_state_with_broker(),
         }
         handler = dispatch.get(action)

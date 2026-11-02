@@ -1,0 +1,23 @@
+services:
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable
+    container_name: aegis-ib-gateway
+    restart: unless-stopped
+    env_file:
+      - .env.ibgateway
+    ports:
+      # Publicados EXCLUSIVAMENTE en loopback local (127.0.0.1).
+      # Nunca quedan expuestos a la red local ni a Internet.
+      # Nota técnica: la imagen gnzsnz/ib-gateway expone socat internamente en 4004 (Paper) y 4003 (Live).
+      - "127.0.0.1:4002:4004"
+      - "127.0.0.1:4001:4003"
+      - "127.0.0.1:5900:5900"
+    volumes:
+      - ibgateway_settings:/home/ibgateway/Jts
+    ulimits:
+      nofile:
+        soft: 10000
+        hard: 10000
+
+volumes:
+  ibgateway_settings:

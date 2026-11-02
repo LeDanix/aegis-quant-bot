@@ -151,7 +151,7 @@ Permite activar o desactivar individualmente cualquiera de los 6 motores.
 ## 7. Panel Superior de Configuración
 
 Accesible desde el botón **"Configuración"** en la barra superior:
-1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Alpaca Paper API` o `Alpaca Live / Conector Real`.
+1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Interactive Brokers Paper (:4002 · UCITS EUR)`, `Interactive Brokers Real (:4001 · UCITS EUR)`, `Alpaca Paper API` o `Alpaca Live`. Las credenciales de IBKR residen exclusivamente en `deploy/ib-gateway/.env.ibgateway` (`chmod 600`), aisladas de la web y de Git.
 2. **Modo de Operación:**
    - `100% Automático`: El bot envía las órdenes al bróker automáticamente a las 21:55 CET.
    - `Modo Copiloto`: El bot genera la propuesta a las 21:55 CET, te envía una alerta por Signal y muestra un banner en la pantalla de Inicio para que apruebes las órdenes con un clic antes de enviarlas.

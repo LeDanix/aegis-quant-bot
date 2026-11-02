@@ -1,0 +1,1232 @@
+"""
+Adaptador Institucional para Interactive Brokers — IB Gateway / TWS API (aegis_quant/live/ibkr_adapter.py).
+
+Conecta Aegis-Quant con Interactive Brokers Ireland (IBIE) tanto en Paper Trading (:4002)
+como en Cuenta Real (:4001) a través del contenedor local ``deploy/ib-gateway`` (``ib_async``).
+
+Características de Seguridad e Integridad:
+  1. Cero credenciales en Python/Web/JSON: la autenticación reside exclusivamente en IB Gateway
+     (``deploy/ib-gateway/.env.ibgateway`` con permisos 0600, fuera de Git).
+  2. Candado cruzado Paper/Real: ``mode="PAPER"`` aborta de inmediato si detecta cualquier cuenta
+     real ``U...`` (exige prefijo ``DU...`` / ``DF...``), y ``mode="LIVE_REAL"`` bloquea cuentas Paper.
+  3. Calificación unívoca por ISIN + divisa ``EUR`` (Tradegate ``TGATE`` con fallback ``SMART``/``IBIS``)
+     para cumplir normativa europea MiFID II / PRIIPs y trazabilidad fiscal AEAT (FIFO + Regla 2 Meses).
+  4. Doble Oráculo EUR (IBKR + Yahoo Finance EUR) con guardia de divergencia máxima (1.5%), órdenes
+     ``LimitOrder`` (``DAY``) con collar protector (8 bps por defecto), acciones enteras (``floor``),
+     ejecución ``SELL`` antes que ``BUY`` y reserva para comisión IBKR Tiered en cuentas Cash.
+  5. Traducción automática de ``M3_BEAR_SHORT`` a compra ``LONG`` del ETF inverso UCITS ``DXS3``
+     (``LU0322251520``, -1x S&P 500) apto para cuentas Cash sin margen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import math
+import socket
+import threading
+import time
+import urllib.request
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+try:
+    import ib_async  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - fallback defensivo si el entorno no tiene ib_async
+    ib_async = None  # type: ignore[assignment]
+
+from aegis_quant.live.broker_adapter import BaseBrokerAdapter
+from aegis_quant.live.config_store import BotConfigStore
+from aegis_quant.live.order_manager import IdempotentOrderManager
+
+IBKR_UNSET_DOUBLE_THRESHOLD = 1e9
+
+
+@dataclass(frozen=True)
+class UcitsInstrumentSpec:
+    """Especificación verificada de un ETF/ETC europeo UCITS cotizado en EUR."""
+
+    internal_symbol: str
+    broker_symbol: str
+    isin: str
+    yahoo_eur_ticker: str
+    issuer: str
+    fallback_eur_price: float
+
+
+# Universo europeo UCITS / ETC de bajo precio unitario optimizado para cuentas Cash en EUR
+IBKR_UCITS_EXECUTION_MAP: dict[str, UcitsInstrumentSpec] = {
+    "SPY": UcitsInstrumentSpec(
+        internal_symbol="SPY",
+        broker_symbol="SPYL",
+        isin="IE000XZSV718",
+        yahoo_eur_ticker="SPYL.DE",
+        issuer="SPDR S&P 500 UCITS ETF (Acc)",
+        fallback_eur_price=16.88,
+    ),
+    "QQQ": UcitsInstrumentSpec(
+        internal_symbol="QQQ",
+        broker_symbol="XNAS",
+        isin="IE00BMFKG444",
+        yahoo_eur_ticker="XNAS.DE",
+        issuer="Xtrackers Nasdaq 100 UCITS ETF 1C (Acc)",
+        fallback_eur_price=59.19,
+    ),
+    "GLD": UcitsInstrumentSpec(
+        internal_symbol="GLD",
+        broker_symbol="PPFB",
+        isin="IE00B4ND3602",
+        yahoo_eur_ticker="PPFB.DE",
+        issuer="iShares Physical Gold ETC",
+        fallback_eur_price=68.70,
+    ),
+    "TLT": UcitsInstrumentSpec(
+        internal_symbol="TLT",
+        broker_symbol="IUSV",
+        isin="IE00BFM6TC58",
+        yahoo_eur_ticker="IUSV.DE",
+        issuer="iShares USD Treasury Bond 20+yr UCITS ETF (Acc)",
+        fallback_eur_price=2.70,
+    ),
+    "USO": UcitsInstrumentSpec(
+        internal_symbol="USO",
+        broker_symbol="OD7F",
+        isin="GB00B15KXV33",
+        yahoo_eur_ticker="GB00B15KXV33.SG",
+        issuer="WisdomTree WTI Crude Oil ETC",
+        fallback_eur_price=16.41,
+    ),
+    "ZS": UcitsInstrumentSpec(
+        internal_symbol="ZS",
+        broker_symbol="OD7Z",
+        isin="GB00B15KY542",
+        yahoo_eur_ticker="GB00B15KY542.SG",
+        issuer="WisdomTree Soybeans ETC",
+        fallback_eur_price=25.33,
+    ),
+    "BTC": UcitsInstrumentSpec(
+        internal_symbol="BTC",
+        broker_symbol="21BC",
+        isin="CH1199067054",
+        yahoo_eur_ticker="21BC.DE",
+        issuer="21Shares Bitcoin Core ETP",
+        fallback_eur_price=16.48,
+    ),
+    "SHORT_INVERSE": UcitsInstrumentSpec(
+        internal_symbol="SPY",
+        broker_symbol="DXS3",
+        isin="LU0322251520",
+        yahoo_eur_ticker="DXS3.DE",
+        issuer="Xtrackers S&P 500 Inverse Daily Swap UCITS ETF (-1x)",
+        fallback_eur_price=5.05,
+    ),
+}
+
+# Mapeo inverso (ticker o ISIN en custodia IBKR -> símbolo interno del motor)
+REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
+    # S&P 500 UCITS
+    "SPYL": "SPY",
+    "SXR8": "SPY",
+    "CSPX": "SPY",
+    "VUAA": "SPY",
+    "IE000XZSV718": "SPY",
+    "IE00B5BMR087": "SPY",
+    # Nasdaq-100 UCITS
+    "XNAS": "QQQ",
+    "EQQQ": "QQQ",
+    "SXRV": "QQQ",
+    "IE00BMFKG444": "QQQ",
+    "IE0032077012": "QQQ",
+    # Oro Físico ETC
+    "PPFB": "GLD",
+    "4GLD": "GLD",
+    "SGLD": "GLD",
+    "8PSG": "GLD",
+    "IE00B4ND3602": "GLD",
+    "DE000A0S9GB0": "GLD",
+    "IE00B579F325": "GLD",
+    # Treasury 20+yr UCITS
+    "IUSV": "TLT",
+    "DTLA": "TLT",
+    "IBTL": "TLT",
+    "IE00BFM6TC58": "TLT",
+    # Petróleo WTI ETC
+    "OD7F": "USO",
+    "CRUD": "USO",
+    "GB00B15KXV33": "USO",
+    # Soja Agrícola ETC
+    "OD7Z": "ZS",
+    "SOYB": "ZS",
+    "GB00B15KY542": "ZS",
+    # Bitcoin Físico ETP
+    "21BC": "BTC",
+    "BTCE": "BTC",
+    "CH1199067054": "BTC",
+    "DE000A27Z304": "BTC",
+    # Inverso S&P 500 (-1x) para M3_BEAR_SHORT en cuenta Cash
+    "DXS3": "DXS3",
+    "DBPG": "DXS3",
+    "LU0322251520": "DXS3",
+}
+
+
+def _tcp_port_open(host: str, port: int, timeout: float = 0.8) -> bool:
+    """Comprueba en milisegundos si el socket local de IB Gateway está escuchando."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+_THREAD_LOCAL = threading.local()
+
+
+def _ensure_thread_event_loop() -> asyncio.AbstractEventLoop:
+    """Garantiza un event loop asyncio válido en hilos worker sin emitir DeprecationWarning en Python 3.12+."""
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    loop: asyncio.AbstractEventLoop | None = getattr(_THREAD_LOCAL, "loop", None)
+    if loop is None or loop.is_closed():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        _THREAD_LOCAL.loop = loop
+    return loop
+
+
+def _is_valid_price(val: Any) -> bool:
+    """Filtra centinelas inválidos de IBKR (None, NaN, <= 0, -1, DBL_MAX)."""
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return False
+    return not math.isnan(f) and not math.isinf(f) and 0.0 < f < IBKR_UNSET_DOUBLE_THRESHOLD
+
+
+def _round_to_tick(price: float, min_tick: float = 0.01) -> float:
+    """Redondea un precio límite al tick mínimo exacto del mercado para evitar IBKR Error 110."""
+    tick = min_tick if (min_tick and min_tick > 0.0) else 0.01
+    steps = round(price / tick)
+    decimals = max(2, min(6, int(round(-math.log10(tick))) + 1)) if tick < 1.0 else 2
+    return round(steps * tick, decimals)
+
+
+class IBKRBrokerAdapter(BaseBrokerAdapter):
+    """
+    Adaptador de ejecución para Interactive Brokers (IBKR Paper :4002 y IBKR Live :4001).
+    Opera ETFs/ETCs europeos UCITS en EUR sobre cuentas Cash o Margin en IBKR Ireland (IBIE).
+    """
+
+    _io_lock = threading.RLock()
+    _yahoo_eur_cache: dict[str, tuple[float, float]] = {}
+    _min_tick_cache: dict[str, float] = {}
+
+    MAX_ORACLE_DIVERGENCE_PCT: float = 1.5
+    MIN_ORDER_NOTIONAL_EUR: float = 25.0
+    CASH_COMMISSION_RESERVE_MIN_EUR: float = 2.50
+    CASH_COMMISSION_RESERVE_PCT: float = 0.002
+
+    def __init__(
+        self,
+        store: BotConfigStore,
+        latest_prices: dict[str, float],
+        mode: str = "PAPER",
+        ib_factory: Callable[[], Any] | None = None,
+        tcp_probe: Callable[[str, int, float], bool] | None = None,
+        enable_yahoo_oracle: bool = True,
+    ):
+        super().__init__(store, latest_prices)
+        self.mode = "LIVE_REAL" if str(mode).upper() == "LIVE_REAL" else "PAPER"
+        self._ib_factory = ib_factory
+        self._tcp_probe = tcp_probe or _tcp_port_open
+        self._enable_yahoo_oracle = enable_yahoo_oracle
+
+    @property
+    def broker_label(self) -> str:
+        return "IBKR_LIVE" if self.mode == "LIVE_REAL" else "IBKR_PAPER"
+
+    def _endpoint_params(self, cfg: dict[str, Any]) -> tuple[str, int, int]:
+        host = str(cfg.get("ibkr_host", "127.0.0.1")).strip() or "127.0.0.1"
+        port_key = "ibkr_live_port" if self.mode == "LIVE_REAL" else "ibkr_paper_port"
+        default_port = 4001 if self.mode == "LIVE_REAL" else 4002
+        port = int(cfg.get(port_key, default_port) or default_port)
+        base_cid = int(cfg.get("ibkr_client_id", 10) or 10)
+        client_id = base_cid if self.mode == "PAPER" else base_cid + 100
+        return host, port, client_id
+
+    @staticmethod
+    def _validate_account_safety(mode: str, accounts: list[str]) -> tuple[bool, str, str]:
+        """Verifica que nunca se opere una cuenta Real en modo Paper ni viceversa."""
+        cleaned = [str(a).strip().upper() for a in accounts if str(a).strip()]
+        if not cleaned:
+            return False, "", "IB Gateway conectado pero no devolvió cuentas gestionadas (managedAccounts vacío)."
+
+        primary = cleaned[0]
+        if mode == "PAPER":
+            # En modo Paper TODAS las cuentas expuestas por la sesión deben ser Paper/Demo (DU... / DF...)
+            non_paper = [a for a in cleaned if not (a.startswith("DU") or a.startswith("DF"))]
+            if non_paper:
+                return (
+                    False,
+                    primary,
+                    (
+                        f"BLOQUEO DE SEGURIDAD CRÍTICO: Modo IBKR_PAPER detectó cuenta REAL ({non_paper[0]}). "
+                        "Verifica TRADING_MODE=paper y puerto 4002 antes de operar."
+                    ),
+                )
+            return True, primary, ""
+
+        # En modo LIVE_REAL exigimos cuenta real (no DU.../DF...)
+        if primary.startswith("DU") or primary.startswith("DF"):
+            return (
+                False,
+                primary,
+                (
+                    f"BLOQUEO DE ENTORNO: Modo IBKR_LIVE conectado a cuenta Paper ({primary}). "
+                    "Usa el puerto 4001 para cuenta Real o selecciona IBKR_PAPER."
+                ),
+            )
+        return True, primary, ""
+
+    def _make_ib_instance(self) -> Any:
+        if self._ib_factory is not None:
+            return self._ib_factory()
+        if ib_async is None:
+            raise RuntimeError(
+                "El paquete 'ib_async' no está instalado en el intérprete Python activo (.venv requerido)."
+            )
+        return ib_async.IB()
+
+    def _build_stock_contract(self, spec: UcitsInstrumentSpec, exchange: str) -> Any:
+        if ib_async is not None:
+            return ib_async.Contract(
+                secType="STK",
+                symbol=spec.broker_symbol,
+                secIdType="ISIN",
+                secId=spec.isin,
+                exchange=exchange,
+                currency="EUR",
+            )
+        # Objeto ligero compatible para tests unitarios sin ib_async si fuera necesario
+        return type(
+            "SimpleContract",
+            (),
+            {
+                "secType": "STK",
+                "symbol": spec.broker_symbol,
+                "localSymbol": spec.broker_symbol,
+                "secIdType": "ISIN",
+                "secId": spec.isin,
+                "exchange": exchange,
+                "currency": "EUR",
+                "conId": 0,
+            },
+        )()
+
+    def _build_limit_order(self, action: str, quantity: int, limit_price: float, client_oid: str) -> Any:
+        if ib_async is not None:
+            return ib_async.LimitOrder(
+                action=action,
+                totalQuantity=quantity,
+                lmtPrice=limit_price,
+                tif="DAY",
+                orderRef=client_oid,
+            )
+        return type(
+            "SimpleLimitOrder",
+            (),
+            {
+                "action": action,
+                "totalQuantity": quantity,
+                "lmtPrice": limit_price,
+                "tif": "DAY",
+                "orderRef": client_oid,
+            },
+        )()
+
+    @contextmanager
+    def _ib_session(self, cfg: dict[str, Any]) -> Iterator[tuple[Any, str]]:
+        """Abre una sesión atómica y thread-safe contra IB Gateway local garantizando desconexión."""
+        host, port, client_id = self._endpoint_params(cfg)
+        if not self._tcp_probe(host, port, 0.8):
+            raise ConnectionError(
+                f"IB Gateway no responde en {host}:{port} ({self.broker_label}). "
+                "Arranca el contenedor en deploy/ib-gateway o aprueba 2FA en IBKR Mobile."
+            )
+
+        with self._io_lock:
+            _ensure_thread_event_loop()
+            ib = self._make_ib_instance()
+            try:
+                ib.connect(host, port, clientId=client_id, timeout=4.0, readonly=False)
+                try:
+                    # Tipo 3 = Delayed Free Fallback si aún no hay suscripción L1 de pago activa
+                    ib.reqMarketDataType(3)
+                except Exception:
+                    pass
+                accounts = list(ib.managedAccounts() or [])
+                ok_safety, acct_id, safety_err = self._validate_account_safety(self.mode, accounts)
+                if not ok_safety:
+                    raise PermissionError(safety_err)
+                yield ib, acct_id
+            finally:
+                try:
+                    if getattr(ib, "isConnected", lambda: False)():
+                        ib.disconnect()
+                except Exception:
+                    pass
+
+    def _qualify_ucits_contract(
+        self, ib: Any, spec: UcitsInstrumentSpec, cfg: dict[str, Any]
+    ) -> tuple[Any | None, float]:
+        """Califica un contrato UCITS en EUR por ISIN probando el venue preferido y fallbacks seguros."""
+        preferred = str(cfg.get("ibkr_exchange", "TGATE") or "TGATE").strip().upper()
+        venues: list[str] = []
+        for v in (preferred, "SMART", "IBIS"):
+            if v and v not in venues:
+                venues.append(v)
+
+        for venue in venues:
+            candidate = self._build_stock_contract(spec, venue)
+            try:
+                qualified_list = ib.qualifyContracts(candidate)
+            except Exception:
+                qualified_list = []
+            if qualified_list:
+                q_contract = qualified_list[0]
+                if int(getattr(q_contract, "conId", 0) or 0) > 0:
+                    min_tick = self._resolve_min_tick(ib, q_contract, spec.isin)
+                    return q_contract, min_tick
+        return None, 0.01
+
+    def _resolve_min_tick(self, ib: Any, contract: Any, isin: str) -> float:
+        cached = self._min_tick_cache.get(isin)
+        if cached is not None:
+            return cached
+        min_tick = 0.01
+        try:
+            if hasattr(ib, "reqContractDetails"):
+                details = ib.reqContractDetails(contract)
+                if details and getattr(details[0], "minTick", 0.0):
+                    raw_tick = float(details[0].minTick)
+                    if 0.0 < raw_tick < 1.0:
+                        min_tick = raw_tick
+        except Exception:
+            pass
+        self._min_tick_cache[isin] = min_tick
+        return min_tick
+
+    def _fetch_yahoo_price_eur(self, spec: UcitsInstrumentSpec) -> float:
+        """Obtiene el último precio en EUR de Yahoo Finance (con caché de 20s) como oráculo secundario."""
+        if not self._enable_yahoo_oracle:
+            return 0.0
+        now_ts = time.time()
+        cached = self._yahoo_eur_cache.get(spec.yahoo_eur_ticker)
+        if cached and (now_ts - cached[1]) < 20.0:
+            return cached[0]
+        try:
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{spec.yahoo_eur_ticker}?interval=1d&range=1d"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                meta = json.loads(resp.read().decode("utf-8"))["chart"]["result"][0]["meta"]
+                ccy = str(meta.get("currency", "EUR")).upper()
+                px = meta.get("regularMarketPrice")
+                if ccy == "EUR" and _is_valid_price(px):
+                    val = round(float(px), 4)
+                    self._yahoo_eur_cache[spec.yahoo_eur_ticker] = (val, now_ts)
+                    return val
+        except Exception:
+            pass
+        return 0.0
+
+    @staticmethod
+    def _extract_ibkr_ticker_price(ticker: Any) -> float:
+        """Extrae el mejor precio EUR disponible de un Ticker de ib_async (mid bid/ask -> market -> last -> close)."""
+        if ticker is None:
+            return 0.0
+        bid = getattr(ticker, "bid", None)
+        ask = getattr(ticker, "ask", None)
+        if _is_valid_price(bid) and _is_valid_price(ask):
+            b_f, a_f = float(bid), float(ask)
+            if a_f >= b_f and ((a_f - b_f) / b_f) <= 0.03:
+                return round((b_f + a_f) / 2.0, 4)
+
+        if hasattr(ticker, "marketPrice"):
+            try:
+                mp = ticker.marketPrice()
+                if _is_valid_price(mp):
+                    return round(float(mp), 4)
+            except Exception:
+                pass
+
+        for attr in ("last", "close"):
+            val = getattr(ticker, attr, None)
+            if _is_valid_price(val):
+                return round(float(val), 4)
+        return 0.0
+
+    def resolve_execution_price_eur(self, ib: Any, contract: Any, spec: UcitsInstrumentSpec) -> tuple[float, str]:
+        """Resuelve y valida cruzadamente el precio de referencia en EUR antes de emitir una LimitOrder."""
+        ib_px = 0.0
+        try:
+            if hasattr(ib, "reqTickers"):
+                tickers = ib.reqTickers(contract)
+                if tickers:
+                    ib_px = self._extract_ibkr_ticker_price(tickers[0])
+        except Exception:
+            ib_px = 0.0
+
+        yahoo_px = self._fetch_yahoo_price_eur(spec)
+
+        if ib_px > 0.0 and yahoo_px > 0.0:
+            div_pct = abs(ib_px - yahoo_px) / yahoo_px * 100.0
+            if div_pct > self.MAX_ORACLE_DIVERGENCE_PCT:
+                return (
+                    0.0,
+                    (
+                        f"GUARDIA DE ORÁCULO ACTIVADA en {spec.broker_symbol}: "
+                        f"IBKR ({ib_px:.2f} €) difiere un {div_pct:.2f}% de Yahoo ({yahoo_px:.2f} €) "
+                        f"(máx {self.MAX_ORACLE_DIVERGENCE_PCT:.1f}%). Orden bloqueada por seguridad."
+                    ),
+                )
+            return ib_px, "IBKR+Yahoo validado"
+
+        if ib_px > 0.0:
+            return ib_px, "IBKR directo"
+        if yahoo_px > 0.0:
+            return yahoo_px, "Oráculo Yahoo EUR (sin L1 tiempo real en IBKR)"
+        return 0.0, f"Sin cotización EUR disponible en IBKR ni Yahoo para {spec.broker_symbol} ({spec.isin})."
+
+    @staticmethod
+    def compute_limit_price_eur(
+        ref_price_eur: float,
+        side: str,
+        collar_bps: float = 8.0,
+        min_tick: float = 0.01,
+    ) -> float:
+        """Calcula el precio límite agresivo-protegido aplicando el collar en puntos básicos."""
+        bps = max(1.0, min(50.0, float(collar_bps)))
+        factor = (1.0 + bps / 10000.0) if side.upper() == "BUY" else (1.0 - bps / 10000.0)
+        return max(min_tick, _round_to_tick(ref_price_eur * factor, min_tick=min_tick))
+
+    def _compute_ucits_stop_price_eur(
+        self,
+        internal_symbol: str,
+        direction: str,
+        raw_internal_stop_usd: float,
+        ucits_ref_price_eur: float,
+    ) -> float:
+        """Convierte el stop ATR interno (en escala USD del subyacente) a escala EUR del ETF UCITS."""
+        if raw_internal_stop_usd <= 0.0 or ucits_ref_price_eur <= 0.0:
+            return 0.0
+        int_ref = float(self.latest_prices.get(internal_symbol, 0.0))
+        if int_ref <= 0.0:
+            return 0.0
+
+        if direction.upper() == "SHORT":
+            # En DXS3 (-1x comprado LONG), una subida adversa de +X% en SPY/QQQ equivale a -X% en DXS3
+            adverse_pct = max(0.005, (raw_internal_stop_usd - int_ref) / int_ref)
+            return round(ucits_ref_price_eur * max(0.05, 1.0 - adverse_pct), 2)
+
+        stop_ratio = raw_internal_stop_usd / int_ref
+        if stop_ratio <= 0.0 or stop_ratio >= 1.5:
+            return 0.0
+        return round(ucits_ref_price_eur * stop_ratio, 2)
+
+    @staticmethod
+    def _extract_account_balances(account_values: list[Any], acct_id: str) -> tuple[float, float, str]:
+        """Extrae (NetLiquidation, TotalCashValue, currency) priorizando EUR y luego BASE."""
+        by_tag_ccy: dict[tuple[str, str], float] = {}
+        for av in account_values or []:
+            av_acct = str(getattr(av, "account", "") or "").upper()
+            if acct_id and av_acct and av_acct not in (acct_id.upper(), "ALL"):
+                continue
+            tag = str(getattr(av, "tag", "") or "")
+            ccy = str(getattr(av, "currency", "") or "").upper()
+            if tag in ("NetLiquidation", "TotalCashValue", "SettledCash") and ccy:
+                try:
+                    by_tag_ccy[(tag, ccy)] = float(av.value)
+                except (TypeError, ValueError):
+                    continue
+
+        for preferred_ccy in ("EUR", "BASE", "USD"):
+            if ("NetLiquidation", preferred_ccy) in by_tag_ccy:
+                net_liq = by_tag_ccy[("NetLiquidation", preferred_ccy)]
+                cash = by_tag_ccy.get(
+                    ("TotalCashValue", preferred_ccy),
+                    by_tag_ccy.get(("SettledCash", preferred_ccy), 0.0),
+                )
+                resolved_ccy = "EUR" if preferred_ccy in ("EUR", "BASE") else preferred_ccy
+                return net_liq, cash, resolved_ccy
+
+        return 0.0, 0.0, "EUR"
+
+    def test_connection(self) -> tuple[bool, str]:
+        cfg = self.store.get_config()
+        host, port, _ = self._endpoint_params(cfg)
+        try:
+            with self._ib_session(cfg) as (ib, acct_id):
+                net_liq, cash, ccy = self._extract_account_balances(ib.accountValues(), acct_id)
+                ccy_sym = "€" if ccy == "EUR" else "$"
+                return (
+                    True,
+                    (
+                        f"Conectado a IB Gateway ({self.broker_label} · Cuenta {acct_id} en {host}:{port} | "
+                        f"Patrimonio: {net_liq:,.2f} {ccy_sym} · Liquidez: {cash:,.2f} {ccy_sym})"
+                    ),
+                )
+        except Exception as exc:
+            return False, str(exc)
+
+    def verify_ucits_contracts(self) -> dict[str, Any]:
+        """Califica los 8 contratos UCITS/ETC europeos en IBKR y devuelve diagnóstico detallado."""
+        cfg = self.store.get_config()
+        verified: list[dict[str, Any]] = []
+        missing: list[str] = []
+        try:
+            with self._ib_session(cfg) as (ib, acct_id):
+                for key, spec in IBKR_UCITS_EXECUTION_MAP.items():
+                    q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg)
+                    if q_con is not None:
+                        verified.append(
+                            {
+                                "slot": key,
+                                "broker_symbol": getattr(q_con, "localSymbol", None) or spec.broker_symbol,
+                                "isin": spec.isin,
+                                "conId": int(getattr(q_con, "conId", 0)),
+                                "exchange": getattr(q_con, "exchange", ""),
+                                "primaryExchange": getattr(q_con, "primaryExchange", ""),
+                                "currency": getattr(q_con, "currency", "EUR"),
+                                "minTick": min_tick,
+                            }
+                        )
+                    else:
+                        missing.append(f"{spec.broker_symbol} ({spec.isin})")
+        except Exception as exc:
+            return {"ok": False, "message": f"No se pudo verificar el catálogo UCITS: {exc}", "contracts": []}
+
+        ok = len(missing) == 0
+        msg = (
+            f"Catálogo UCITS verificado en cuenta {acct_id}: {len(verified)}/{len(IBKR_UCITS_EXECUTION_MAP)} "
+            "instrumentos calificados por ISIN en EUR."
+            if ok
+            else f"Verificación parcial ({len(verified)}/{len(IBKR_UCITS_EXECUTION_MAP)}). Sin permisos/datos para: {', '.join(missing)}."
+        )
+        self.store.append_log(msg, "SUCCESS" if ok else "WARN")
+        return {"ok": ok, "message": msg, "account": acct_id, "contracts": verified, "missing": missing}
+
+    def get_portfolio_snapshot(self) -> dict[str, Any]:
+        cfg = self.store.get_config()
+        state = self.store.get_state()
+        try:
+            with self._ib_session(cfg) as (ib, acct_id):
+                net_liq, cash, ccy = self._extract_account_balances(ib.accountValues(), acct_id)
+                portfolio_items = list(ib.portfolio() or [])
+        except Exception:
+            # Si IB Gateway está apagado, conservar el último estado local sin sobrescribir ni lanzar excepción
+            return state
+
+        prev_by_broker = {str(p.get("broker_symbol", "")).upper(): p for p in state.get("positions", [])}
+        positions: list[dict[str, Any]] = []
+        pos_val = 0.0
+        unrealized = 0.0
+
+        for item in portfolio_items:
+            qty = float(getattr(item, "position", 0.0) or 0.0)
+            if abs(qty) <= 1e-6:
+                continue
+            contract = getattr(item, "contract", None)
+            raw_sym = str(getattr(contract, "symbol", "") or getattr(contract, "localSymbol", "") or "").upper()
+            sec_id = str(getattr(contract, "secId", "") or "").upper()
+            int_sym = REVERSE_CUSTODY_TO_INTERNAL.get(sec_id) or REVERSE_CUSTODY_TO_INTERNAL.get(raw_sym) or raw_sym
+            prev_p = prev_by_broker.get(raw_sym, {})
+            if int_sym == "DXS3":
+                int_sym = str(prev_p.get("internal_symbol") or "SPY")
+
+            mkt_px = float(getattr(item, "marketPrice", 0.0) or 0.0)
+            avg_cost = float(getattr(item, "averageCost", 0.0) or mkt_px)
+            mkt_val = float(getattr(item, "marketValue", qty * mkt_px) or (qty * mkt_px))
+            upnl = float(getattr(item, "unrealizedPNL", (mkt_px - avg_cost) * qty) or 0.0)
+
+            pos_val += abs(mkt_val)
+            unrealized += upnl
+            cost_basis = max(1.0, abs(avg_cost * qty))
+            positions.append(
+                {
+                    "internal_symbol": int_sym,
+                    "broker_symbol": raw_sym,
+                    "isin": sec_id or str(prev_p.get("isin", "")),
+                    "currency": ccy,
+                    "direction": "LONG" if qty >= 0 else "SHORT",
+                    "motor": prev_p.get("motor", self.broker_label),
+                    "tactical_motor": prev_p.get("tactical_motor", ""),
+                    "stop_price": float(prev_p.get("stop_price", 0.0)),
+                    "internal_stop_price": float(prev_p.get("internal_stop_price", 0.0)),
+                    "tactical_weight_pct": float(prev_p.get("tactical_weight_pct", 0.0)),
+                    "core_weight_pct": float(prev_p.get("core_weight_pct", 0.0)),
+                    "reason": prev_p.get("reason", f"Custodia sincronizada desde {self.broker_label} ({acct_id})"),
+                    "qty": round(abs(qty), 4),
+                    "avg_entry_price": round(avg_cost, 4),
+                    "current_price": round(mkt_px, 4),
+                    "market_value_usd": round(abs(mkt_val), 2),
+                    "weight_pct": round((abs(mkt_val) / max(1.0, net_liq)) * 100.0, 1) if net_liq > 0 else 0.0,
+                    "unrealized_pnl_usd": round(upnl, 2),
+                    "unrealized_pnl_pct": round((upnl / cost_basis) * 100.0, 2),
+                    "opened_at": prev_p.get("opened_at", datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+                }
+            )
+
+        acct = state.setdefault("account", {})
+        total_eq = round(net_liq if net_liq > 0 else (cash + pos_val), 2)
+        prev_init = float(acct.get("initial_capital", 0.0) or 0.0)
+        # Si venimos del valor por defecto local (10000) o 0 y cambia a la cuenta IBKR, anclar capital base real
+        if prev_init <= 0.0 or acct.get("ibkr_account_id") != acct_id:
+            init_cap = total_eq if total_eq > 0 else float(cfg.get("allocated_capital_usd", 10000.0))
+            peak_eq = total_eq
+        else:
+            init_cap = prev_init
+            peak_eq = max(float(acct.get("peak_equity_usd", total_eq)), total_eq)
+
+        curr_dd = round(((total_eq - peak_eq) / max(1.0, peak_eq)) * 100.0, 2) if peak_eq > 0 else 0.0
+        tot_ret = round(((total_eq - init_cap) / max(1.0, init_cap)) * 100.0, 2) if init_cap > 0 else 0.0
+
+        acct.update(
+            {
+                "ibkr_account_id": acct_id,
+                "currency": ccy,
+                "initial_capital": round(init_cap, 2),
+                "cash_usd": round(cash, 2),
+                "positions_value_usd": round(pos_val, 2),
+                "total_equity_usd": total_eq,
+                "total_equity_eur": total_eq if ccy == "EUR" else round(total_eq / 1.086, 2),
+                "peak_equity_usd": round(peak_eq, 2),
+                "current_dd_pct": curr_dd,
+                "unrealized_pnl_usd": round(unrealized, 2),
+                "total_return_pct": tot_ret,
+            }
+        )
+        state["positions"] = positions
+        self.store.save_state(state)
+        return state
+
+    def _compute_deployable_capital(self, total_equity: float, cfg: dict[str, Any]) -> float:
+        """Determina el capital desplegable aplicando techo en Real o ante cuentas Paper de 1M €."""
+        alloc_cap = float(cfg.get("allocated_capital_usd", 0.0) or 0.0)
+        if total_equity <= 0.0:
+            return max(0.0, alloc_cap)
+        if self.mode == "LIVE_REAL" and alloc_cap > 0.0:
+            return min(total_equity, alloc_cap)
+        # En IBKR Paper el saldo inicial por defecto suele ser 1.000.000 EUR; si supera >5x el capital configurado,
+        # respetamos allocated_capital_usd para simular dimensionamiento realista con participaciones enteras.
+        if self.mode == "PAPER" and alloc_cap > 0.0 and total_equity > (alloc_cap * 5.0):
+            return min(total_equity, alloc_cap)
+        return total_equity
+
+    @staticmethod
+    def _extract_commission_eur(trade: Any) -> float:
+        """Suma las comisiones reales devueltas por IBKR filtrando el centinela DBL_MAX."""
+        total_comm = 0.0
+        for fill in getattr(trade, "fills", []) or []:
+            rep = getattr(fill, "commissionReport", None)
+            comm = getattr(rep, "commission", 0.0) if rep is not None else 0.0
+            if _is_valid_price(comm):
+                total_comm += float(comm)
+        return round(total_comm, 4)
+
+    @staticmethod
+    def _wait_for_trade_ack(ib: Any, trade: Any, max_wait_sec: float = 2.5) -> str:
+        """Espera brevemente confirmación/ejecución de IB Gateway sin bloquear el servidor."""
+        deadline = time.time() + max_wait_sec
+        status = ""
+        while time.time() < deadline:
+            status = str(getattr(getattr(trade, "orderStatus", None), "status", "") or "")
+            if status in ("Filled", "Cancelled", "ApiCancelled", "Inactive"):
+                break
+            try:
+                ib.sleep(0.25)
+            except Exception:
+                break
+            status = str(getattr(getattr(trade, "orderStatus", None), "status", "") or "")
+            if status in ("Filled", "Submitted", "PreSubmitted"):
+                break
+        return (status or "SUBMITTED").upper()
+
+    def _append_eur_ledger_entries(self, executed_orders: list[dict[str, Any]], now_str: str) -> None:
+        if not executed_orders:
+            return
+        env = "LIVE_REAL" if self.mode == "LIVE_REAL" else self.store.get_config().get("environment", "PAPER")
+        for o in executed_orders:
+            self.store.append_trade_ledger(
+                {
+                    "timestamp": now_str,
+                    "environment": env,
+                    "order_id": o.get("client_order_id") or f"ORD-IBKR-{int(time.time() * 1000)}",
+                    "symbol": o.get("symbol"),
+                    "ucits_ticker": o.get("symbol"),
+                    "isin": o.get("isin"),
+                    "side": o.get("side"),
+                    "qty": o.get("qty"),
+                    "price_usd": o.get("price"),
+                    "notional_usd": o.get("notional_usd"),
+                    "currency": "EUR",
+                    "fx_eur_usd": 1.0,
+                    "commission_usd": float(o.get("commission_eur", 0.0)),
+                    "motor": o.get("motor"),
+                    "reason": o.get("reason"),
+                    "status": o.get("status", "FILLED"),
+                }
+            )
+
+    def _apply_drawdown_guards(
+        self,
+        state: dict[str, Any],
+        target_weights: dict[str, dict[str, Any]],
+        cfg: dict[str, Any],
+        bypass_dd_guard: bool,
+    ) -> tuple[bool, dict[str, dict[str, Any]], str]:
+        acct = state.get("account", {})
+        current_dd = float(acct.get("current_dd_pct", 0.0))
+        hard_kill = float(cfg.get("daily_kill_switch_dd_pct", -8.0))
+        soft_guard = float(cfg.get("soft_guard_dd_pct", -6.0))
+
+        if not bypass_dd_guard and current_dd <= hard_kill:
+            acct["kill_switch_triggered"] = True
+            self.store.save_state(state)
+            msg = f"CORTAFUEGOS IBKR ACTIVADO: Drawdown ({current_dd:.2f}%) superó el límite de {hard_kill:.1f}%."
+            self.store.append_log(msg, "WARN")
+            return False, {}, msg
+
+        if not bypass_dd_guard and current_dd <= soft_guard:
+            old_map = {p["internal_symbol"]: p for p in state.get("positions", [])}
+            filtered: dict[str, dict[str, Any]] = {}
+            for int_sym, info in target_weights.items():
+                motor = str(info.get("motor", ""))
+                direction = str(info.get("direction", "LONG"))
+                if int_sym in ("GLD", "TLT") or direction == "SHORT" or motor in ("M3_BEAR_SHORT", "CORE_DEFENSIVE"):
+                    filtered[int_sym] = info
+                elif int_sym in old_map:
+                    old_w = float(old_map[int_sym].get("weight_pct", 0.0)) / 100.0
+                    new_w = min(float(info.get("weight", 0.0)), old_w)
+                    if new_w > 0.001:
+                        mod = dict(info)
+                        mod["weight"] = new_w
+                        filtered[int_sym] = mod
+            self.store.append_log(
+                f"Cortafuegos Gradual IBKR Activo (DD={current_dd:.2f}%): Compras especulativas congeladas.",
+                "WARN",
+            )
+            return True, filtered, ""
+
+        return True, target_weights, ""
+
+    @staticmethod
+    def _translate_targets_to_ucits_plan(
+        target_weights: dict[str, dict[str, Any]],
+    ) -> dict[str, tuple[UcitsInstrumentSpec, dict[str, Any]]]:
+        """Traduce pesos internos (incluyendo M3_BEAR_SHORT -> DXS3 LONG) al plan de activos UCITS."""
+        plan: dict[str, tuple[UcitsInstrumentSpec, dict[str, Any]]] = {}
+        for int_sym, raw_info in target_weights.items():
+            w = float(raw_info.get("weight", 0.0))
+            if w <= 0.001:
+                continue
+            if "BTC" in int_sym.upper():
+                w = min(w, IdempotentOrderManager.MAX_BTC_ALLOCATION)
+
+            direction = str(raw_info.get("direction", "LONG")).upper()
+            spec_key = "SHORT_INVERSE" if direction == "SHORT" else int_sym.upper()
+            spec = IBKR_UCITS_EXECUTION_MAP.get(spec_key)
+            if spec is None:
+                continue
+
+            info_copy = dict(raw_info)
+            info_copy["weight"] = w
+            info_copy["internal_symbol"] = int_sym.upper()
+            info_copy["original_direction"] = direction
+            if spec.broker_symbol in plan:
+                prev_spec, prev_info = plan[spec.broker_symbol]
+                prev_info["weight"] = round(float(prev_info["weight"]) + w, 4)
+                plan[spec.broker_symbol] = (prev_spec, prev_info)
+            else:
+                plan[spec.broker_symbol] = (spec, info_copy)
+        return plan
+
+    def execute_target_weights(
+        self,
+        target_weights: dict[str, dict[str, Any]],
+        reason_summary: str,
+        bypass_dd_guard_for_stop_exit: bool = False,
+    ) -> tuple[bool, list[dict[str, Any]], str]:
+        cfg = self.store.get_config()
+        conn_ok, conn_msg = self.test_connection()
+        if not conn_ok:
+            self.store.append_log(f"Ejecución IBKR abortada ({conn_msg})", "ERROR")
+            return False, [], conn_msg
+
+        state = self.get_portfolio_snapshot()
+        guard_ok, filtered_targets, guard_msg = self._apply_drawdown_guards(
+            state, target_weights, cfg, bypass_dd_guard_for_stop_exit
+        )
+        if not guard_ok:
+            return False, [], guard_msg
+
+        ucits_plan = self._translate_targets_to_ucits_plan(filtered_targets)
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        collar_bps = float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0)
+        executed_orders: list[dict[str, Any]] = []
+        target_meta_by_broker: dict[str, dict[str, Any]] = {}
+
+        try:
+            with self._ib_session(cfg) as (ib, acct_id):
+                net_liq, available_cash, _ = self._extract_account_balances(ib.accountValues(), acct_id)
+                deployable_eur = self._compute_deployable_capital(net_liq, cfg)
+                open_refs = {
+                    str(getattr(getattr(t, "order", None), "orderRef", "") or "") for t in (ib.openTrades() or [])
+                }
+
+                # Inventario actual en custodia IBKR por ticker e ISIN
+                custody_map: dict[str, tuple[int, Any, float]] = {}
+                for p_item in ib.portfolio() or []:
+                    qty_int = int(round(float(getattr(p_item, "position", 0.0) or 0.0)))
+                    if qty_int <= 0:
+                        continue
+                    con = getattr(p_item, "contract", None)
+                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
+                    avg_px = float(getattr(p_item, "averageCost", 0.0) or 0.0)
+                    custody_map[sym] = (qty_int, con, avg_px)
+
+                sell_queue: list[dict[str, Any]] = []
+                buy_queue: list[dict[str, Any]] = []
+
+                # 1. Posiciones en custodia que deben cerrarse por completo (no están en ucits_plan)
+                for held_sym, (held_qty, held_con, held_avg_px) in custody_map.items():
+                    if held_sym in ucits_plan:
+                        continue
+                    spec_exit = next(
+                        (s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.broker_symbol == held_sym),
+                        UcitsInstrumentSpec(
+                            internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(held_sym, held_sym),
+                            broker_symbol=held_sym,
+                            isin=str(getattr(held_con, "secId", "") or ""),
+                            yahoo_eur_ticker="",
+                            issuer=held_sym,
+                            fallback_eur_price=max(1.0, held_avg_px),
+                        ),
+                    )
+                    q_con, min_tick = (
+                        self._qualify_ucits_contract(ib, spec_exit, cfg) if spec_exit.isin else (held_con, 0.01)
+                    )
+                    if q_con is None:
+                        q_con = held_con
+                    ref_px, px_note = self.resolve_execution_price_eur(ib, q_con, spec_exit)
+                    if ref_px <= 0.0:
+                        self.store.append_log(px_note, "ERROR")
+                        continue
+                    sell_queue.append(
+                        {
+                            "spec": spec_exit,
+                            "contract": q_con,
+                            "min_tick": min_tick,
+                            "shares": held_qty,
+                            "ref_px": ref_px,
+                            "side": "SELL",
+                            "motor": "REBALANCE",
+                            "reason": f"Salida completa de posición ({reason_summary})",
+                            "is_full_close": True,
+                            "avg_entry_px": held_avg_px,
+                        }
+                    )
+
+                # 2. Calcular deltas enteros para cada activo del plan objetivo
+                for b_sym, (spec, info) in ucits_plan.items():
+                    q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg)
+                    if q_con is None:
+                        self.store.append_log(
+                            f"No se pudo calificar {spec.broker_symbol} ({spec.isin}) en IBKR.", "ERROR"
+                        )
+                        continue
+                    ref_px, px_note = self.resolve_execution_price_eur(ib, q_con, spec)
+                    if ref_px <= 0.0:
+                        self.store.append_log(px_note, "ERROR")
+                        continue
+
+                    w = float(info["weight"])
+                    target_notional = deployable_eur * w
+                    target_shares = IdempotentOrderManager.calculate_discrete_shares(target_notional, ref_px, b_sym)
+                    held_qty, _, held_avg_px = custody_map.get(b_sym, (0, None, ref_px))
+                    delta = target_shares - held_qty
+
+                    raw_stop = float(info.get("stop_price", 0.0) or 0.0)
+                    ucits_stop = self._compute_ucits_stop_price_eur(
+                        info["internal_symbol"], info["original_direction"], raw_stop, ref_px
+                    )
+                    tac_motor = str(info.get("tactical_motor") or "")
+                    if not tac_motor and str(info.get("motor", "")).startswith("M"):
+                        tac_motor = str(info["motor"]).split("+")[0]
+                    tac_w = float(info.get("tactical_weight", w if tac_motor else 0.0))
+                    core_w = float(info.get("core_weight", max(0.0, w - tac_w)))
+
+                    target_meta_by_broker[b_sym] = {
+                        "internal_symbol": info["internal_symbol"],
+                        "isin": spec.isin,
+                        "motor": info.get("motor", "CORE_BULL"),
+                        "tactical_motor": tac_motor,
+                        "stop_price": ucits_stop,
+                        "internal_stop_price": round(raw_stop, 2),
+                        "tactical_weight_pct": round(tac_w * 100.0, 1),
+                        "core_weight_pct": round(core_w * 100.0, 1),
+                        "reason": info.get("reason", reason_summary),
+                    }
+
+                    if delta == 0 or (abs(delta) * ref_px < self.MIN_ORDER_NOTIONAL_EUR and target_shares > 0):
+                        continue
+
+                    item_payload = {
+                        "spec": spec,
+                        "contract": q_con,
+                        "min_tick": min_tick,
+                        "shares": abs(delta),
+                        "ref_px": ref_px,
+                        "side": "BUY" if delta > 0 else "SELL_PARTIAL",
+                        "motor": str(info.get("motor", "CORE_BULL")),
+                        "reason": str(info.get("reason", reason_summary)),
+                        "is_full_close": target_shares == 0 and held_qty > 0,
+                        "avg_entry_px": held_avg_px,
+                    }
+                    if delta < 0:
+                        sell_queue.append(item_payload)
+                    else:
+                        buy_queue.append(item_payload)
+
+                # 3. Ejecutar primero TODAS las ventas (libera liquidez en cuentas Cash) y luego compras
+                for ord_req in sell_queue + buy_queue:
+                    spec = ord_req["spec"]
+                    is_buy = ord_req["side"] == "BUY"
+                    ib_action = "BUY" if is_buy else "SELL"
+                    lmt_px = self.compute_limit_price_eur(
+                        ord_req["ref_px"], ib_action, collar_bps=collar_bps, min_tick=ord_req["min_tick"]
+                    )
+                    shares_to_send = int(ord_req["shares"])
+
+                    if is_buy:
+                        fee_reserve = max(
+                            self.CASH_COMMISSION_RESERVE_MIN_EUR,
+                            shares_to_send * lmt_px * self.CASH_COMMISSION_RESERVE_PCT,
+                        )
+                        spendable = max(0.0, available_cash - fee_reserve)
+                        affordable_shares = IdempotentOrderManager.calculate_discrete_shares(
+                            spendable, lmt_px, spec.broker_symbol
+                        )
+                        shares_to_send = min(shares_to_send, affordable_shares)
+                        if shares_to_send <= 0:
+                            self.store.append_log(
+                                f"Compra omitida en {spec.broker_symbol}: liquidez EUR insuficiente tras reserva de comisión.",
+                                "WARN",
+                            )
+                            continue
+
+                    client_oid = IdempotentOrderManager.generate_client_order_id(
+                        now_str[:10], ord_req["motor"], spec.broker_symbol, ord_req["side"]
+                    )
+                    if client_oid in open_refs:
+                        self.store.append_log(
+                            f"Idempotencia activa: orden {client_oid} ya figura abierta en IBKR.", "INFO"
+                        )
+                        continue
+
+                    ib_order = self._build_limit_order(ib_action, shares_to_send, lmt_px, client_oid)
+                    trade = ib.placeOrder(ord_req["contract"], ib_order)
+                    status_str = self._wait_for_trade_ack(ib, trade)
+                    if status_str in ("CANCELLED", "APICANCELLED", "INACTIVE"):
+                        self.store.append_log(
+                            f"IBKR rechazó/canceló la orden {client_oid} ({spec.broker_symbol}): estado={status_str}.",
+                            "ERROR",
+                        )
+                        continue
+
+                    avg_fill = float(getattr(getattr(trade, "orderStatus", None), "avgFillPrice", 0.0) or 0.0)
+                    exec_px = avg_fill if _is_valid_price(avg_fill) else lmt_px
+                    comm_eur = self._extract_commission_eur(trade)
+                    notional_eur = round(shares_to_send * exec_px, 2)
+
+                    if is_buy:
+                        available_cash = max(0.0, available_cash - notional_eur - comm_eur)
+                    else:
+                        available_cash += max(0.0, notional_eur - comm_eur)
+
+                    order_record: dict[str, Any] = {
+                        "time": now_str,
+                        "broker": self.broker_label,
+                        "client_order_id": client_oid,
+                        "symbol": spec.broker_symbol,
+                        "isin": spec.isin,
+                        "currency": "EUR",
+                        "side": "SELL" if ord_req["is_full_close"] else ord_req["side"],
+                        "qty": shares_to_send,
+                        "price": round(exec_px, 4),
+                        "limit_price": lmt_px,
+                        "notional_usd": notional_eur,
+                        "commission_eur": comm_eur,
+                        "motor": ord_req["motor"],
+                        "reason": ord_req["reason"],
+                        "status": "FILLED" if status_str == "FILLED" else status_str,
+                    }
+                    if not is_buy and ord_req["avg_entry_px"] > 0:
+                        entry_px = float(ord_req["avg_entry_px"])
+                        pnl_eur = round((exec_px - entry_px) * shares_to_send - comm_eur, 2)
+                        pnl_pct = round(((exec_px - entry_px) / entry_px) * 100.0, 2)
+                        order_record.update(
+                            {
+                                "is_closed_trade": bool(ord_req["is_full_close"]),
+                                "entry_price": round(entry_px, 4),
+                                "exit_price": round(exec_px, 4),
+                                "realized_pnl_usd": pnl_eur,
+                                "realized_pnl_pct": pnl_pct,
+                                "closed_at": now_str,
+                                "direction": "LONG",
+                            }
+                        )
+                    executed_orders.append(order_record)
+        except Exception as exc:
+            err = f"Error operativo durante rebalanceo IBKR: {exc}"
+            self.store.append_log(err, "ERROR")
+            return False, executed_orders, err
+
+        # Refrescar custodia real tras el envío y enriquecer metadatos tácticos/stops
+        updated_state = self.get_portfolio_snapshot()
+        for pos in updated_state.get("positions", []):
+            meta = target_meta_by_broker.get(str(pos.get("broker_symbol", "")).upper())
+            if meta:
+                pos.update(meta)
+
+        realized_delta = sum(float(o.get("realized_pnl_usd", 0.0)) for o in executed_orders if "realized_pnl_usd" in o)
+        if realized_delta != 0.0:
+            updated_state["account"]["realized_pnl_usd"] = round(
+                float(updated_state["account"].get("realized_pnl_usd", 0.0)) + realized_delta, 2
+            )
+
+        updated_state["orders_history"] = (executed_orders + updated_state.get("orders_history", []))[:100]
+        updated_state["last_scan_time"] = now_str
+        self.store.save_state(updated_state)
+        self._append_eur_ledger_entries(executed_orders, now_str)
+
+        msg = (
+            f"{self.broker_label}: {len(executed_orders)} órdenes procesadas | "
+            f"{len(updated_state.get('positions', []))} posiciones UCITS en custodia."
+        )
+        self.store.append_log(msg, "SUCCESS")
+        return True, executed_orders, msg
+
+    def close_all_positions(self, reason: str = "Botón de Pánico / Cierre Total desde Web") -> tuple[bool, str]:
+        cfg = self.store.get_config()
+        conn_ok, conn_msg = self.test_connection()
+        if not conn_ok:
+            return False, f"No se pudo conectar a IB Gateway para liquidar posiciones: {conn_msg}"
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        collar_bps = max(15.0, float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0))
+        liquidated: list[dict[str, Any]] = []
+
+        try:
+            with self._ib_session(cfg) as (ib, _acct_id):
+                # 1. Cancelar órdenes abiertas primero
+                for open_t in list(ib.openTrades() or []):
+                    try:
+                        ib.cancelOrder(open_t.order)
+                    except Exception:
+                        pass
+
+                portfolio_items = [
+                    p for p in (ib.portfolio() or []) if abs(float(getattr(p, "position", 0.0) or 0.0)) > 1e-6
+                ]
+                if not portfolio_items:
+                    msg = f"{self.broker_label}: No había posiciones abiertas. La cuenta ya está 100% en liquidez."
+                    self.store.append_log(msg, "INFO")
+                    return True, msg
+
+                for p_item in portfolio_items:
+                    raw_qty = float(getattr(p_item, "position", 0.0) or 0.0)
+                    shares = abs(int(round(raw_qty)))
+                    if shares <= 0:
+                        continue
+                    con = getattr(p_item, "contract", None)
+                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
+                    isin = str(getattr(con, "secId", "") or "").upper()
+                    avg_px = float(getattr(p_item, "averageCost", 0.0) or 0.0)
+                    mkt_px = float(getattr(p_item, "marketPrice", 0.0) or avg_px)
+
+                    spec = next(
+                        (s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.broker_symbol == sym),
+                        UcitsInstrumentSpec(
+                            internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(sym, sym),
+                            broker_symbol=sym,
+                            isin=isin,
+                            yahoo_eur_ticker="",
+                            issuer=sym,
+                            fallback_eur_price=max(0.5, mkt_px),
+                        ),
+                    )
+                    q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg) if spec.isin else (con, 0.01)
+                    if q_con is None:
+                        q_con = con
+                    ref_px, _ = self.resolve_execution_price_eur(ib, q_con, spec)
+                    if ref_px <= 0.0:
+                        ref_px = max(0.05, mkt_px)
+
+                    ib_action = "SELL" if raw_qty > 0 else "BUY"
+                    lmt_px = self.compute_limit_price_eur(ref_px, ib_action, collar_bps=collar_bps, min_tick=min_tick)
+                    client_oid = IdempotentOrderManager.generate_client_order_id(
+                        now_str[:10], "KILL_SWITCH", sym, "LIQUIDATE_ALL"
+                    )
+                    ib_order = self._build_limit_order(ib_action, shares, lmt_px, client_oid)
+                    trade = ib.placeOrder(q_con, ib_order)
+                    status_str = self._wait_for_trade_ack(ib, trade, max_wait_sec=3.0)
+                    avg_fill = float(getattr(getattr(trade, "orderStatus", None), "avgFillPrice", 0.0) or 0.0)
+                    exec_px = avg_fill if _is_valid_price(avg_fill) else lmt_px
+                    comm_eur = self._extract_commission_eur(trade)
+                    pnl_eur = round((exec_px - avg_px) * shares - comm_eur, 2) if avg_px > 0 else 0.0
+                    pnl_pct = round(((exec_px - avg_px) / avg_px) * 100.0, 2) if avg_px > 0 else 0.0
+
+                    liquidated.append(
+                        {
+                            "time": now_str,
+                            "broker": self.broker_label,
+                            "client_order_id": client_oid,
+                            "symbol": sym,
+                            "isin": spec.isin or isin,
+                            "currency": "EUR",
+                            "side": "LIQUIDATE_ALL",
+                            "qty": shares,
+                            "price": round(exec_px, 4),
+                            "limit_price": lmt_px,
+                            "notional_usd": round(shares * exec_px, 2),
+                            "commission_eur": comm_eur,
+                            "motor": "KILL_SWITCH",
+                            "reason": reason,
+                            "status": "FILLED" if status_str == "FILLED" else status_str,
+                            "is_closed_trade": True,
+                            "entry_price": round(avg_px, 4),
+                            "exit_price": round(exec_px, 4),
+                            "realized_pnl_usd": pnl_eur,
+                            "realized_pnl_pct": pnl_pct,
+                            "closed_at": now_str,
+                            "direction": "LONG" if raw_qty > 0 else "SHORT",
+                        }
+                    )
+        except Exception as exc:
+            err = f"Error durante liquidación de emergencia en IBKR: {exc}"
+            self.store.append_log(err, "ERROR")
+            return False, err
+
+        updated_state = self.get_portfolio_snapshot()
+        updated_state["orders_history"] = (liquidated + updated_state.get("orders_history", []))[:100]
+        self.store.save_state(updated_state)
+        self._append_eur_ledger_entries(liquidated, now_str)
+
+        msg = f"{self.broker_label}: Cierre de emergencia enviado para {len(liquidated)} posiciones UCITS."
+        self.store.append_log(msg, "WARN")
+        return True, msg
