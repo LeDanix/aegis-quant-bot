@@ -50,7 +50,10 @@ class BaseBrokerAdapter(ABC):
 
     @abstractmethod
     def execute_target_weights(
-        self, target_weights: dict[str, dict[str, Any]], reason_summary: str
+        self,
+        target_weights: dict[str, dict[str, Any]],
+        reason_summary: str,
+        bypass_dd_guard_for_stop_exit: bool = False,
     ) -> tuple[bool, list[dict[str, Any]], str]:
         """
         Ajusta la cartera hacia los pesos objetivo:
@@ -184,6 +187,25 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
                 )
         return orders
 
+    @staticmethod
+    def _extract_tactical_motor(info_or_pos: dict[str, Any]) -> str:
+        """Devuelve el ID del motor táctico si existe (ej. 'M1_PULLBACK' en 'M1_PULLBACK+CORE')."""
+        explicit = str(info_or_pos.get("tactical_motor") or "").strip()
+        if explicit:
+            return explicit
+        raw_motor = str(info_or_pos.get("motor") or "").strip()
+        if raw_motor.startswith("M") and "_" in raw_motor:
+            return raw_motor.split("+")[0]
+        return ""
+
+    def _compute_broker_stop_price(self, int_sym: str, b_sym: str, raw_stop: float) -> float:
+        """Convierte el stop_price interno a la escala del ticker del bróker (ej. ZS -> SOYB)."""
+        if raw_stop <= 0.0:
+            return 0.0
+        if int_sym == "ZS" and b_sym == "SOYB":
+            return round(raw_stop / 45.0, 2)
+        return round(raw_stop, 2)
+
     def _sync_single_target(
         self,
         int_sym: str,
@@ -193,6 +215,7 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
         now_str: str,
         reason_summary: str,
         cfg: dict[str, Any],
+        acct: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any] | None]:
         """Calcula el estado y la orden para un activo objetivo individual."""
         b_sym = self.map_symbol(int_sym, cfg)
@@ -200,6 +223,8 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
         qty = round(target_usd / max(0.01, px), 4)
         w = float(info.get("weight", 0.0))
         old_w = float(old_p["weight_pct"]) / 100.0 if old_p else 0.0
+        new_tac_motor = self._extract_tactical_motor(info)
+        old_tac_motor = self._extract_tactical_motor(old_p) if old_p else ""
 
         order = None
         if abs(w - old_w) >= 0.01 or not old_p:
@@ -207,27 +232,58 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
             side = "BUY" if diff_usd >= 0 else "SELL_PARTIAL"
             if info.get("direction", "LONG") == "SHORT":
                 side = "SELL_SHORT"
-            motor = info.get("motor", "CORE_BULL")
+            tactical_tranche_exited = bool(old_p and old_tac_motor and not new_tac_motor and diff_usd < 0)
+            motor = old_tac_motor if tactical_tranche_exited else info.get("motor", "CORE_BULL")
             client_oid = IdempotentOrderManager.generate_client_order_id(now_str[:10], motor, b_sym, side)
+            sold_qty = round(abs(diff_usd) / max(0.01, px), 4)
             order = {
                 "time": now_str,
                 "broker": "LOCAL_PAPER",
                 "client_order_id": client_oid,
                 "symbol": b_sym,
                 "side": side,
-                "qty": round(abs(diff_usd) / max(0.01, px), 4),
+                "qty": sold_qty,
                 "price": px,
                 "notional_usd": round(abs(diff_usd), 2),
                 "motor": motor,
                 "reason": info.get("reason", reason_summary),
                 "status": "FILLED",
             }
+            if tactical_tranche_exited and old_p is not None:
+                entry_px = float(old_p.get("avg_entry_price", px))
+                sign = 1.0 if old_p.get("direction", "LONG") == "LONG" else -1.0
+                realized_pnl_usd = round(sign * (px - entry_px) * sold_qty, 2)
+                realized_pnl_pct = round(sign * ((px - entry_px) / max(0.01, entry_px)) * 100.0, 2)
+                order.update(
+                    {
+                        "is_closed_trade": True,
+                        "entry_price": entry_px,
+                        "exit_price": px,
+                        "realized_pnl_usd": realized_pnl_usd,
+                        "realized_pnl_pct": realized_pnl_pct,
+                        "opened_at": old_p.get("opened_at", now_str),
+                        "closed_at": now_str,
+                        "direction": old_p.get("direction", "LONG"),
+                    }
+                )
+                if acct is not None:
+                    acct["realized_pnl_usd"] = round(float(acct.get("realized_pnl_usd", 0.0)) + realized_pnl_usd, 2)
+
+        raw_stop = float(info.get("stop_price", 0.0))
+        broker_stop = self._compute_broker_stop_price(int_sym, b_sym, raw_stop)
+        tac_w = float(info.get("tactical_weight", w if new_tac_motor else 0.0))
+        core_w = float(info.get("core_weight", max(0.0, w - tac_w)))
 
         position = {
             "internal_symbol": int_sym,
             "broker_symbol": b_sym,
             "direction": info.get("direction", "LONG"),
             "motor": info.get("motor", "CORE_BULL"),
+            "tactical_motor": new_tac_motor,
+            "stop_price": broker_stop,
+            "internal_stop_price": round(raw_stop, 2),
+            "tactical_weight_pct": round(tac_w * 100.0, 1),
+            "core_weight_pct": round(core_w * 100.0, 1),
             "reason": info.get("reason", reason_summary),
             "qty": qty,
             "avg_entry_price": old_p["avg_entry_price"] if old_p else px,
@@ -270,7 +326,10 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
             )
 
     def execute_target_weights(
-        self, target_weights: dict[str, dict[str, Any]], reason_summary: str
+        self,
+        target_weights: dict[str, dict[str, Any]],
+        reason_summary: str,
+        bypass_dd_guard_for_stop_exit: bool = False,
     ) -> tuple[bool, list[dict[str, Any]], str]:
         cfg = self.store.get_config()
         state = self.get_portfolio_snapshot()
@@ -278,12 +337,12 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
         total_eq = float(acct["total_equity_usd"])
         old_positions = {p["internal_symbol"]: p for p in state.get("positions", [])}
 
-        # Verificar Cortafuegos / Kill-Switch
+        # Verificar Cortafuegos / Kill-Switch (salvo salida protectora por stop loss intradía)
         hard_kill_limit = float(cfg.get("daily_kill_switch_dd_pct", -8.0))
         soft_guard_limit = float(cfg.get("soft_guard_dd_pct", -6.0))
         current_dd = float(acct.get("current_dd_pct", 0.0))
 
-        if current_dd <= hard_kill_limit:
+        if not bypass_dd_guard_for_stop_exit and current_dd <= hard_kill_limit:
             acct["kill_switch_triggered"] = True
             self.store.save_state(state)
             msg = (
@@ -294,7 +353,7 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
 
         # Cortafuegos Gradual: Si el drawdown supera el límite suave (-6%), congelar nuevas compras especulativas
         # pero permitir coberturas defensivas (GLD, TLT, M3 Cortos) y salidas de posiciones.
-        if current_dd <= soft_guard_limit:
+        if not bypass_dd_guard_for_stop_exit and current_dd <= soft_guard_limit:
             filtered_targets = {}
             for int_sym, info in target_weights.items():
                 motor = info.get("motor", "")
@@ -334,7 +393,7 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
             used_cash += target_usd
 
             pos, ord_item = self._sync_single_target(
-                int_sym, info, target_usd, old_positions.get(int_sym), now_str, reason_summary, cfg
+                int_sym, info, target_usd, old_positions.get(int_sym), now_str, reason_summary, cfg, acct=acct
             )
             new_positions.append(pos)
             if ord_item:
@@ -545,7 +604,10 @@ class AlpacaPaperBrokerAdapter(BaseBrokerAdapter):
         return state
 
     def execute_target_weights(
-        self, target_weights: dict[str, dict[str, Any]], reason_summary: str
+        self,
+        target_weights: dict[str, dict[str, Any]],
+        reason_summary: str,
+        bypass_dd_guard_for_stop_exit: bool = False,
     ) -> tuple[bool, list[dict[str, Any]], str]:
         cfg = self.store.get_config()
         ok, conn_msg = self.test_connection()
@@ -554,7 +616,9 @@ class AlpacaPaperBrokerAdapter(BaseBrokerAdapter):
                 f"Alpaca sin credenciales válidas ({conn_msg}). Ejecutando en Simulador Paper Local.", "WARN"
             )
             return LocalPaperBrokerAdapter(self.store, self.latest_prices).execute_target_weights(
-                target_weights, reason_summary
+                target_weights,
+                reason_summary,
+                bypass_dd_guard_for_stop_exit=bypass_dd_guard_for_stop_exit,
             )
 
         # Enviar órdenes fraccionadas por valor nocional (USD) sobre el patrimonio total dinámico (Interés Compuesto)

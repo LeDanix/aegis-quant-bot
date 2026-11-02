@@ -45934,5 +45934,23 @@
     "close": 19.22,
     "adj_close": 19.22,
     "volume": 0
+  },
+  {
+    "date": "2026-10-29",
+    "open": 19.4,
+    "high": 19.44,
+    "low": 18.77,
+    "close": 19.37,
+    "adj_close": 19.37,
+    "volume": 0
+  },
+  {
+    "date": "2026-10-30",
+    "open": 20.36,
+    "high": 23.08,
+    "low": 20.22,
+    "close": 20.78,
+    "adj_close": 20.78,
+    "volume": 0
   }
 ]

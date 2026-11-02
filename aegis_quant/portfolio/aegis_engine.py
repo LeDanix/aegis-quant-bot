@@ -69,6 +69,7 @@ class AegisPortfolioEngine:
         include_open: bool = False,
         enabled_motors: dict[str, bool] | None = None,
         include_motor6: bool | None = None,
+        intraday_stops: bool = True,
     ) -> list[ClosedTrade]:
         raw: list[ClosedTrade] = []
         en = enabled_motors or {}
@@ -85,25 +86,41 @@ class AegisPortfolioEngine:
                 if _is_on("M1_PULLBACK"):
                     raw.extend(
                         self.m1_pullback.simulate(
-                            eq_sym, self.universe[eq_sym], self.start_date, include_open=include_open
+                            eq_sym,
+                            self.universe[eq_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
                         )
                     )
                 if _is_on("M2_VIX_DIV"):
                     raw.extend(
                         self.m2_vix_div.simulate(
-                            eq_sym, self.universe[eq_sym], self.start_date, include_open=include_open
+                            eq_sym,
+                            self.universe[eq_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
                         )
                     )
                 if _is_on("M3_BEAR_SHORT"):
                     raw.extend(
                         self.m3_bear_short.simulate(
-                            eq_sym, self.universe[eq_sym], self.start_date, include_open=include_open
+                            eq_sym,
+                            self.universe[eq_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
                         )
                     )
                 if include_motor5 and _is_on("M5_VOL_CRUSH"):
                     raw.extend(
                         self.m5_vol_crush.simulate(
-                            eq_sym, self.universe[eq_sym], self.start_date, include_open=include_open
+                            eq_sym,
+                            self.universe[eq_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
                         )
                     )
 
@@ -111,7 +128,13 @@ class AegisPortfolioEngine:
             for eq_sym in ("QQQ", "SPY"):
                 if eq_sym in self.universe:
                     raw.extend(
-                        self.m6_totm.simulate(eq_sym, self.universe[eq_sym], self.start_date, include_open=include_open)
+                        self.m6_totm.simulate(
+                            eq_sym,
+                            self.universe[eq_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
+                        )
                     )
             for t in raw:
                 if t.engine_id in ("M1_PULLBACK", "M5_VOL_CRUSH") and is_totm_window(t.entry_date):
@@ -122,7 +145,11 @@ class AegisPortfolioEngine:
                 if cta_sym in self.universe:
                     raw.extend(
                         self.m4_cta_trend.simulate(
-                            cta_sym, self.universe[cta_sym], self.start_date, include_open=include_open
+                            cta_sym,
+                            self.universe[cta_sym],
+                            self.start_date,
+                            include_open=include_open,
+                            intraday_stops=intraday_stops,
                         )
                     )
 
@@ -176,6 +203,7 @@ class AegisPortfolioEngine:
         core_type: str,  # 'NONE' | 'SPY_SMA200' | 'ELITE_PYRAMID'
         overlay_scale: float = 1.0,
         include_motor6: bool | None = None,
+        intraday_stops: bool = True,
     ) -> dict:
         if include_motor6 is None:
             include_motor6 = include_motor5 and core_type == "ELITE_PYRAMID"
@@ -189,6 +217,7 @@ class AegisPortfolioEngine:
         raw_trades = self.generate_raw_trades(
             include_motor5=include_motor5,
             include_motor6=include_motor6,
+            intraday_stops=intraday_stops,
         )
         tactical_trades = self.filter_and_size_tactical_trades(raw_trades, risk_mgr, max_slots=max_slots)
 
@@ -536,8 +565,14 @@ class AegisPortfolioEngine:
         for t in open_tactical:
             targets[t.symbol] = {
                 "weight": round(t.position_weight, 4),
+                "tactical_weight": round(t.position_weight, 4),
+                "core_weight": 0.0,
                 "direction": t.direction,
                 "motor": t.engine_id,
+                "tactical_motor": t.engine_id,
+                "stop_price": round(t.stop_price, 2),
+                "entry_date": t.entry_date,
+                "entry_price": t.entry_price,
                 "reason": f"{t.engine_name}: {t.entry_reason} (entrada {t.entry_date})",
             }
 
@@ -547,20 +582,29 @@ class AegisPortfolioEngine:
             if sym not in targets:
                 targets[sym] = {
                     "weight": round(w, 4),
+                    "tactical_weight": 0.0,
+                    "core_weight": round(w, 4),
                     "direction": "LONG",
                     "motor": "CORE_BULL",
+                    "tactical_motor": "",
+                    "stop_price": 0.0,
                     "reason": f"Nucleo Inteligente Modo 3 Elite ({live_scan['vts_state']})",
                 }
             elif targets[sym]["direction"] == "LONG":
-                targets[sym]["weight"] = round(min(1.0, targets[sym]["weight"] + w), 4)
+                new_total_w = min(1.0, targets[sym]["weight"] + w)
+                eff_core_w = max(0.0, new_total_w - targets[sym]["tactical_weight"])
+                targets[sym]["weight"] = round(new_total_w, 4)
+                targets[sym]["core_weight"] = round(eff_core_w, 4)
                 targets[sym]["motor"] = f"{targets[sym]['motor']}+CORE"
-                targets[sym]["reason"] = f"{targets[sym]['reason']} + Core Modo 3 ({round(w * 100.0, 1)}%)"
+                targets[sym]["reason"] = f"{targets[sym]['reason']} + Core Modo 3 ({round(eff_core_w * 100.0, 1)}%)"
 
         # Garantizar que la suma total de pesos jamás supere el 100% (0% margen/deuda)
         total_w = sum(item["weight"] for item in targets.values())
         if total_w > 1.0001:
             for item in targets.values():
                 item["weight"] = round(item["weight"] / total_w, 4)
+                item["tactical_weight"] = round(item.get("tactical_weight", 0.0) / total_w, 4)
+                item["core_weight"] = round(item.get("core_weight", 0.0) / total_w, 4)
 
         open_trades_payload = [
             {
@@ -571,6 +615,7 @@ class AegisPortfolioEngine:
                 "entry_date": t.entry_date,
                 "entry_price": t.entry_price,
                 "current_price": t.exit_price,
+                "stop_price": round(t.stop_price, 2),
                 "unrealized_ret_pct": round(t.raw_ret_pct, 2),
                 "stop_distance_pct": round(t.stop_distance_pct, 2),
                 "weight_pct": round(t.position_weight * 100.0, 1),

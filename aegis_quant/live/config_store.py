@@ -136,6 +136,12 @@ class BotConfigStore:
             "daily_kill_switch_dd_pct": -8.0,
             "soft_guard_dd_pct": -6.0,
             "schedule_time_cet": "21:55",
+            "schedule_time_ny": "15:55",
+            # Arquitectura Doble Contador (Reloj 2: Centinela Silencioso de Stops Intradía)
+            "intraday_sentinel_enabled": True,
+            "sentinel_interval_minutes": 15,
+            "sentinel_start_ny": "09:45",
+            "sentinel_end_ny": "15:40",
             "use_soyb_etf_for_zs": True,
             # Interruptores individuales de los 6 motores
             "enabled_motors": {
@@ -175,6 +181,8 @@ class BotConfigStore:
             "positions": [],
             "pending_confirmations": [],
             "orders_history": [],
+            "intraday_stops_triggered": [],
+            "sentinel_last_check": {},
             "logs": [
                 {
                     "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),

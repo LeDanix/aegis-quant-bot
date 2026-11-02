@@ -1,7 +1,7 @@
 # Especificación de Requisitos de Fiabilidad de Sistema, UX y Resiliencia Operativa
 **Proyecto:** Aegis-Quant Trading Bot & Web Studio
 **Entorno:** Ubuntu Server 24.04 · Python 3.12 · Interactive Brokers / Tradegate / Paper Trading
-**Última actualización:** 27 de Octubre de 2026
+**Última actualización:** 2 de Noviembre de 2026
 
 ---
 
@@ -134,11 +134,20 @@ El servidor cuenta con `tmux` instalado de forma nativa. Al correr dentro de un 
   1. Símbolos no encontrados en el diccionario de precios en vivo se resuelven defensivamente sin excepciones de clave (`KeyError`).
   2. Precios anormalmente bajos o nulos utilizan divisores acotados (`max(0.01, px)`), previniendo excepciones `ZeroDivisionError`.
 
+### REQ-13: Arquitectura de Doble Contador y Centinela Silencioso de Stops Intradía
+* **Descripción:** Separación institucional entre el **Reloj 1 de Alfa (`15:55 NY` / `21:55 Madrid`, 1x/día)** y el **Reloj 2 Centinela Silencioso de Riesgo Intradía (`cada 15 minutos`, `09:45–15:40 America/New_York`)** para proteger el capital frente a desplomes agudos sin sufrir sobreoperativa ni ruido de apertura.
+* **Criterios de Aceptación:**
+  1. **Ventana Horaria Estricta:** `is_sentinel_window_now()` permanece inactivo en fines de semana, festivos oficiales NYSE, pre-apertura (`< 09:30 NY`), subasta ruidosa de apertura (`09:30–09:44 NY`) y tramo de cesión al cierre (`> 15:40 NY`), activándose exclusivamente entre `09:45` y `15:40 NY`.
+  2. **Silencio Operativo (Cero Spam):** Cuando la cartera está al 100% en liquidez o las posiciones tácticas cotizan a salvo respecto a su `stop_price` (`ATR` o *trailing stop*), el Centinela actualiza `sentinel_last_check` sin emitir ninguna orden ni alerta móvil.
+  3. **Salida Protectora Incondicional y Alerta Signal `🔴`:** Si una posición `LONG` cotiza `<= stop_price` o una posición `SHORT` cotiza `>= stop_price`, el Centinela ejecuta inmediatamente la orden de cierre con `bypass_dd_guard_for_stop_exit = True` (incluso si el drawdown de la cuenta supera el freno de compras) y envía el parte `🔴 OPERACIÓN CERRADA` por Signal.
+  4. **Liquidación Parcial Exclusiva del Tramo Táctico:** Cuando un ETF combina peso táctico y estructural (ej. `SPY` con `M1_PULLBACK+CORE`), el Centinela vende únicamente la fracción táctica mediante `SELL_PARTIAL`, preservando intacto el tramo `CORE_BULL`.
+  5. **Conversión de Escala y Cooldown Anti-Whipsaw:** Convierte con exactitud el stop interno de Soja (`ZS / 45.0 -> SOYB`) e inscribe la rotura en `intraday_stops_triggered`, bloqueando cualquier recompra errática del mismo motor táctico en la evaluación de las `15:55 NY` de ese mismo día.
+
 ---
 
 ## 3. Matriz de Verificación y Resultados de la Suite Automatizada
 
-La suite completa de tests de integración del sistema y UX está implementada en [`tests/test_system_integration_and_ux.py`](../tests/test_system_integration_and_ux.py).
+La suite de tests de integración del sistema, UX y Doble Contador está implementada en [`tests/test_system_integration_and_ux.py`](../tests/test_system_integration_and_ux.py) y [`tests/test_dual_clock_sentinel.py`](../tests/test_dual_clock_sentinel.py).
 
 | Test Unitario / E2E | Requisito Evaluado | Estado | Tiempo |
 | :--- | :--- | :---: | :---: |
@@ -154,9 +163,15 @@ La suite completa de tests de integración del sistema y UX está implementada e
 | `test_req10_spanish_tax_carryforward_and_2m_rule_isolation` | REQ-10 (Compensación Fiscal 4 Años) | **PASSED** | 0.22s |
 | `test_req11_bear_market_and_backwardation_core_defense` | REQ-11 (Defensa en Backwardation) | **PASSED** | 0.01s |
 | `test_req12_price_feed_zero_or_nan_resilience` | REQ-12 (Resiliencia Precios Inválidos) | **PASSED** | 0.06s |
+| `test_req13_sentinel_window_respects_nyse_hours_and_skips_opening_noise` | REQ-13 (Ventana Centinela 09:45–15:40 NY) | **PASSED** | 0.01s |
+| `test_req13_sentinel_silent_when_cash_or_stops_intact` | REQ-13 (Silencio Cero-Spam) | **PASSED** | 0.04s |
+| `test_req13_sentinel_closes_breached_long_and_short_stops_even_under_dd_breaker` | REQ-13 (Cierre LONG/SHORT + Bypass DD + Signal 🔴) | **PASSED** | 0.05s |
+| `test_req13_sentinel_partial_close_preserves_core_tranche_on_shared_symbol` | REQ-13 (Cierre Parcial Táctico Preservando Core) | **PASSED** | 0.05s |
+| `test_req13_zs_soyb_scale_conversion_and_same_day_anti_whipsaw_cooldown` | REQ-13 (Escala ZS/SOYB + Cooldown 15:55 NY) | **PASSED** | 0.04s |
+| `test_req13_dual_clock_vs_single_clock_simulation_and_scheduler_dispatch` | REQ-13 (Simulación Dual vs Single Clock & Relojes) | **PASSED** | 0.06s |
 
 ### Ejecución Total del Proyecto
 ```bash
-python3 -m unittest discover tests
-# Resultado: Ran 71 tests in 21.416s · OK (100% de éxito)
+.venv/bin/pytest -q
+# Resultado: 86 passed (100% de éxito)
 ```

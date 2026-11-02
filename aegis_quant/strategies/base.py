@@ -53,6 +53,7 @@ class BaseStrategy(ABC):
         series: list[EnrichedBar],
         start_date: str = "2007-01-01",
         include_open: bool = False,
+        intraday_stops: bool = True,
     ) -> list[ClosedTrade]:
         """
         Executes a historical backtest of the strategy over an enriched daily bar series.
@@ -63,6 +64,9 @@ class BaseStrategy(ABC):
         :param include_open: If True, a position still open on the last bar is also returned
             (built with `build_open_trade`, exit_date = OPEN_TRADE_EXIT_DATE). Used by the live
             bot to know which tactical trades are active today by replaying history.
+        :param intraday_stops: If True (default Dual-Clock architecture), protective ATR stops
+            trigger intraday on bar low/high; if False (Single-Clock 15:55 NY only), stops are
+            evaluated solely on the daily close.
         :return: List of ClosedTrade instances containing executed trades.
         """
         pass
@@ -77,6 +81,7 @@ class BaseStrategy(ABC):
         stop_distance_pct: float,
         entry_reason: str,
         meta_confidence: float,
+        stop_price: float = 0.0,
     ) -> ClosedTrade:
         """
         Represents a still-open position as a ClosedTrade marked with OPEN_TRADE_EXIT_DATE.
@@ -104,6 +109,7 @@ class BaseStrategy(ABC):
             entry_reason=entry_reason,
             exit_reason="ABIERTA",
             meta_confidence=meta_confidence,
+            stop_price=round(stop_price, 2),
         )
 
     @abstractmethod

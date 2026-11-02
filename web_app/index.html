@@ -191,7 +191,10 @@
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
               <span>Última sincronización: <span id="pt-last-scan" class="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">--</span></span>
               <span class="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
-              <span>Cierre diario: <span id="pt-sched-label" class="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">15:55 NY (21:55 Madrid)</span></span>
+              <span>Reloj Alfa (Cierre): <span id="pt-sched-label" class="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">15:55 NY (21:55 Madrid)</span></span>
+              <span id="pt-sentinel-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min entre 09:45 y 15:40 NY)">
+                Centinela Stops 15m (09:45–15:40 NY)
+              </span>
               <span id="pt-dst-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition-colors" title="Estado de la sesión de Wall Street (NYSE/Nasdaq) y desfase horario">
                 ○ Mercado Cerrado · DST Desfase EU/US (5h · EDT/CET)
               </span>
@@ -780,32 +783,32 @@
       <!-- SUB-TAB 1: EQUITY CHART & 6 ENGINES -->
       <div id="perf-view-chart" class="space-y-4">
 
-        <!-- RESUMEN EJECUTIVO AUDITADO (6 MOTORES, $10,000 INICIALES) -->
+        <!-- RESUMEN EJECUTIVO AUDITADO (6 MOTORES · DOBLE CONTADOR, $10,000 INICIALES) -->
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Capital Final Bruto ($10k)</span>
-            <div id="perf-kpi-final" class="kpi-num text-base sm:text-xl font-bold text-brand-700 dark:text-brand-300 font-mono mt-0.5">$341,058</div>
-            <span id="perf-kpi-spy-ref" class="text-[10px] text-slate-400 font-mono">vs $53,758 S&amp;P 500</span>
+            <div id="perf-kpi-final" class="kpi-num text-base sm:text-xl font-bold text-brand-700 dark:text-brand-300 font-mono mt-0.5">$594,173</div>
+            <span id="perf-kpi-spy-ref" class="text-[10px] text-slate-400 font-mono">vs $53,457 S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">CAGR Anualizado</span>
-            <div id="perf-kpi-cagr" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">19.54%</div>
-            <span class="text-[10px] text-slate-400 font-mono">vs 8.88% S&amp;P 500</span>
+            <div id="perf-kpi-cagr" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">22.91%</div>
+            <span class="text-[10px] text-slate-400 font-mono">vs 8.84% S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Máximo Drawdown</span>
-            <div id="perf-kpi-dd" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">-14.86%</div>
+            <div id="perf-kpi-dd" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">-15.71%</div>
             <span class="text-[10px] text-slate-400 font-mono">vs -56.47% S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Ratios Riesgo/Retorno</span>
-            <div id="perf-kpi-sharpe" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">1.61 Sharpe</div>
-            <span id="perf-kpi-calmar" class="text-[10px] text-slate-400 font-mono">Calmar 1.31 · Sortino 3.06</span>
+            <div id="perf-kpi-sharpe" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">1.69 Sharpe</div>
+            <span id="perf-kpi-calmar" class="text-[10px] text-slate-400 font-mono">Calmar 1.46 · Sortino 3.52</span>
           </div>
           <div class="panel p-3.5 col-span-2 sm:col-span-1">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Muestra Táctica (6 Motores)</span>
-            <div id="perf-kpi-trades" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">780 trades</div>
-            <span id="perf-kpi-winrate" class="text-[10px] text-slate-400 font-mono">62.6% acierto · PF 1.74</span>
+            <div id="perf-kpi-trades" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">809 trades</div>
+            <span id="perf-kpi-winrate" class="text-[10px] text-slate-400 font-mono">62.7% acierto · PF 1.93</span>
           </div>
         </div>
 
@@ -814,8 +817,8 @@
           <div class="xl:col-span-8 panel p-4 sm:p-5 space-y-4 min-w-0">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Rentabilidad Acumulada: Modo 3 Élite (6 Motores) vs S&amp;P 500</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Backtest auditado sin sesgo de anticipación ($10,000 iniciales, 2007–2026)</p>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Rentabilidad Acumulada (2007–2026): Modo 3 Élite · Doble Contador vs S&amp;P 500</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Reloj Alfa 15:55 NY + Centinela Intradía de Stops (15m) · Comparativa frente a Reloj Único y S&amp;P 500 ($10,000 iniciales)</p>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -871,16 +874,16 @@
         <div class="space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">Fundamentos, Gestión de Capital y Operativa Real</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Pulsa cualquier tarjeta para abrir la ficha técnica interactiva con diagramas, reglas cuantitativas y ejemplos</p>
+              <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">Fundamentos, Doble Contador, Gestión de Capital y Operativa Real</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Pulsa cualquier tarjeta para abrir la ficha técnica interactiva con diagramas, tablas empíricas 2007–2026 y ejemplos</p>
             </div>
-            <span class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0 self-start sm:self-auto">3 Módulos de Estudio</span>
+            <span class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">4 Módulos de Estudio</span>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 text-xs">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
             <!-- Tarjeta 1: Arquitectura Híbrida -->
             <div onclick="openStrategyExplainer('ARCHITECTURE')"
-              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-slate-800/80 transition group">
+              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/30 dark:hover:bg-slate-800/80 transition group">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-1.5">
                   <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">Cúspide de la Pirámide</span>
@@ -890,7 +893,7 @@
                   Arquitectura Híbrida Modo 3 Élite
                 </h3>
                 <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Simbiosis entre la <b>Capa 1 (Núcleo Dual-Momentum con Volatility Targeting al 16% sobre capital ocioso)</b> y la <b>Capa 2 (Escudo total en Backwardation y 6 motores tácticos)</b>. Elimina tanto el desplome de la inversión pasiva como el *cash drag* improductivo.
+                  Simbiosis entre la <b>Capa 1 (Núcleo Dual-Momentum con Volatility Targeting al 16% sobre capital ocioso)</b> y la <b>Capa 2 (Escudo total en Backwardation y 6 motores tácticos)</b>. Elimina tanto el desplome de la inversión pasiva como el <i>cash drag</i> improductivo.
                 </p>
               </div>
               <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-brand-700 dark:text-brand-300">
@@ -899,9 +902,30 @@
               </div>
             </div>
 
-            <!-- Tarjeta 2: Gestión de Capital y Concurrencia -->
+            <!-- Tarjeta 2: Dinámica de Doble Contador (Reloj Alfa + Centinela Intradía) -->
+            <div onclick="openStrategyExplainer('DUAL_CLOCK')"
+              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-brand-300 dark:border-brand-800 bg-brand-50/50 dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50 dark:hover:bg-slate-800/80 transition group">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300 border border-brand-300 dark:border-brand-800">Doble Contador 24/7</span>
+                  <span class="text-[10px] text-slate-400 font-mono">15:55 NY + 15m</span>
+                </div>
+                <h3 class="font-bold text-slate-900 dark:text-slate-100 group-hover:text-brand-700 dark:group-hover:text-brand-300 text-sm transition">
+                  Dinámica de Doble Contador (Alfa + Centinela)
+                </h3>
+                <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <b>Reloj 1 (15:55 NY):</b> Ventana única diaria para entradas, toma de beneficios y rebalanceo Core (capturando el 85.5% del rebote nocturno). <b>Reloj 2 (cada 15 min, 09:45–15:40 NY):</b> Centinela silencioso que vigila stops ATR sin sobreoperar, elevando el Sharpe de <b>1.35 a 1.69</b>.
+                </p>
+              </div>
+              <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-brand-700 dark:text-brand-300">
+                <span>Ver estudio 2007–2026 y reglas de los 2 relojes</span>
+                <span class="group-hover:translate-x-1 transition-transform">&rarr;</span>
+              </div>
+            </div>
+
+            <!-- Tarjeta 3: Gestión de Capital y Concurrencia -->
             <div onclick="openStrategyExplainer('CAPITAL_CONCURRENCY')"
-              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-slate-800/80 transition group">
+              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/30 dark:hover:bg-slate-800/80 transition group">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-1.5">
                   <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">Paridad de Riesgo &amp; Concurrencia</span>
@@ -920,9 +944,9 @@
               </div>
             </div>
 
-            <!-- Tarjeta 3: Ejecución Real desde España y Fiscalidad -->
+            <!-- Tarjeta 4: Ejecución Real desde España y Fiscalidad -->
             <div onclick="openStrategyExplainer('EXECUTION_SPAIN')"
-              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/20 dark:hover:bg-slate-800/80 transition group">
+              class="panel p-4 space-y-3 flex flex-col justify-between cursor-pointer border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-600 dark:hover:border-brand-500 hover:bg-brand-50/30 dark:hover:bg-slate-800/80 transition group">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-1.5">
                   <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">Opción A: Tradegate (TGATE)</span>
@@ -932,7 +956,7 @@
                   Ejecución Real en España y Fiscalidad AEAT
                 </h3>
                 <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Operativa europea en Euros cumpliendo PRIIPs/MiFID II mediante <b>órdenes Limit DAY a las 21:55 CET</b> en Tradegate sobre 7 ETFs UCITS de réplica física. Tratamiento fiscal en IRPF: <b>FIFO por ISIN, regla de los 2 meses y casillas 0326–0335</b>.
+                  Operativa europea en Euros cumpliendo PRIIPs/MiFID II mediante <b>órdenes Limit DAY (21:55 CET) + protección Centinela / Stop-Limit GTC</b> en Tradegate sobre 7 ETFs UCITS. Tratamiento fiscal IRPF: <b>FIFO por ISIN y regla de los 2 meses</b>.
                 </p>
               </div>
               <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-brand-700 dark:text-brand-300">
@@ -1119,12 +1143,12 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div class="p-4 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">Capital Final S&amp;P 500 (Buy &amp; Hold)</span>
-              <div id="sim-res-spy" class="kpi-num text-xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">$53,758</div>
+              <div id="sim-res-spy" class="kpi-num text-xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">$53,457</div>
             </div>
             <div class="p-4 rounded-md bg-brand-50 dark:bg-slate-800 border border-brand-200 dark:border-brand-800">
-              <span class="text-xs text-brand-900 dark:text-brand-200 font-medium">Capital Final Modo 3 Élite (Neto de Fricción)</span>
-              <div id="sim-res-m3elite" class="kpi-num text-2xl font-bold text-brand-800 dark:text-brand-300 font-mono mt-1">$279,747</div>
-              <div id="sim-res-cagr" class="kpi-num text-xs text-brand-700 dark:text-brand-300 mt-0.5">CAGR Neto Estimado: 18.32% anual</div>
+              <span class="text-xs text-brand-900 dark:text-brand-200 font-medium">Capital Final Modo 3 Élite · Doble Contador (Neto de Fricción)</span>
+              <div id="sim-res-m3elite" class="kpi-num text-2xl font-bold text-brand-800 dark:text-brand-300 font-mono mt-1">$486,886</div>
+              <div id="sim-res-cagr" class="kpi-num text-xs text-brand-700 dark:text-brand-300 mt-0.5">CAGR Neto Estimado: 21.68% anual</div>
             </div>
           </div>
         </div>
@@ -1132,7 +1156,7 @@
         <div class="panel p-4 sm:p-6 space-y-4">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-              <h3 id="trades-log-heading" class="text-sm font-bold text-slate-900 dark:text-slate-100">Registro Histórico de Operaciones (780 Operaciones)</h3>
+              <h3 id="trades-log-heading" class="text-sm font-bold text-slate-900 dark:text-slate-100">Registro Histórico de Operaciones (809 Operaciones)</h3>
               <p id="trades-count-label" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
             </div>
 
@@ -1923,6 +1947,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261030b"></script>
+  <script src="/static/app.js?v=20261102a"></script>
 </body>
 </html>

@@ -165,6 +165,7 @@ class LiveBotController:
         self.order_manager = IdempotentOrderManager()
         self._scan_lock = threading.RLock()
         self._last_auto_run_date = ""
+        self._last_sentinel_slot = ""
 
         # Precios de mercado actuales y estado dinámico de motores tácticos M1-M5
         self.latest_prices: dict[str, float] = {}
@@ -343,11 +344,87 @@ class LiveBotController:
 
         return False, "Mercado abierto: Sesión de negociación activa."
 
+    @staticmethod
+    def _parse_hhmm_minutes(hhmm_str: str, default_mm: int) -> int:
+        """Convierte 'HH:MM' a minutos desde medianoche con fallback seguro."""
+        try:
+            h, m = map(int, hhmm_str.strip().split(":"))
+            return h * 60 + m
+        except Exception:
+            return default_mm
+
+    @staticmethod
+    def is_sentinel_window_now(
+        now_ny: datetime | None = None,
+        start_ny: str = "09:45",
+        end_ny: str = "15:40",
+    ) -> tuple[bool, str]:
+        """
+        Determina si el Reloj 2 (Centinela Silencioso de Riesgo Intradía) debe vigilar stops:
+        - Lunes a viernes en sesión bursátil activa (no festivos NYSE).
+        - Entre `start_ny` (09:45 NY, tras disipar el ruido de subasta de apertura 09:30–09:44)
+          y `end_ny` (15:40 NY, cediendo el cierre al Reloj Principal de Alfa a las 15:55 NY).
+        """
+        if now_ny is None:
+            try:
+                now_ny = datetime.now(ZoneInfo("America/New_York"))
+            except Exception:
+                now_ny = datetime.now()
+
+        is_closed, closed_reason = LiveBotController.get_market_session_status(now_ny)
+        if is_closed:
+            return False, closed_reason
+
+        if not isinstance(now_ny, datetime):
+            return False, "Fecha sin marca horaria para evaluación intradía."
+
+        curr_mm = now_ny.hour * 60 + now_ny.minute
+        start_mm = LiveBotController._parse_hhmm_minutes(start_ny, 9 * 60 + 45)
+        end_mm = LiveBotController._parse_hhmm_minutes(end_ny, 15 * 60 + 40)
+
+        if curr_mm < 9 * 60 + 30:
+            return False, "Pre-apertura NY: Centinela en espera de sesión regular."
+        if curr_mm < start_mm:
+            return False, f"Filtro ruido de apertura activo (inicia a las {start_ny} NY)."
+        if curr_mm > end_mm:
+            if curr_mm < 16 * 60:
+                return False, "Ventana cedida al Reloj Principal de Alfa (15:55 NY)."
+            return False, "Sesión regular cerrada (>16:00 NY)."
+
+        return True, f"Guardia intradía activa ({start_ny}–{end_ny} NY)."
+
+    def _check_scheduled_clocks(self, cfg: dict[str, Any], now_ny: datetime) -> None:
+        """Evalúa el Doble Contador: Reloj 1 (Alfa 15:55 NY) y Reloj 2 (Centinela Intradía)."""
+        hhmm_ny = now_ny.strftime("%H:%M")
+        today_ny_str = now_ny.strftime("%Y-%m-%d")
+        target_ny = cfg.get("schedule_time_ny", "15:55")
+
+        # Reloj 1: Disparo diario los 7 días de la semana a la hora de cierre de Wall Street (15:55 NY)
+        if hhmm_ny == target_ny and self._last_auto_run_date != today_ny_str:
+            self._last_auto_run_date = today_ny_str
+            t_info = self.get_time_info(target_ny)
+            trigger_desc = f"Reloj Automático ({target_ny} NY / {t_info['schedule_time_madrid']})"
+            self.store.append_log(f"Disparando ciclo diario programado: {trigger_desc}", "INFO")
+            self.run_scan_and_sync(trigger_source=trigger_desc)
+            return
+
+        # Reloj 2: Centinela Silencioso de Stops Intradía (cada N min entre 09:45 y 15:40 NY)
+        if not cfg.get("intraday_sentinel_enabled", True):
+            return
+        interval = max(1, int(cfg.get("sentinel_interval_minutes", 15)))
+        start_ny = str(cfg.get("sentinel_start_ny", "09:45"))
+        end_ny = str(cfg.get("sentinel_end_ny", "15:40"))
+        in_window, _ = self.is_sentinel_window_now(now_ny, start_ny=start_ny, end_ny=end_ny)
+        slot_key = f"{today_ny_str} {hhmm_ny}"
+        if in_window and (now_ny.minute % interval == 0) and self._last_sentinel_slot != slot_key:
+            self._last_sentinel_slot = slot_key
+            self.run_intraday_stop_sentinel(trigger_source=f"Centinela Intradía ({hhmm_ny} NY)")
+
     def _scheduler_loop(self) -> None:
         """
-        Bucle vigilante 24/7.
-        Verifica cada 25 segundos si es la hora de cierre en Wall Street (15:55 America/New_York)
-        de lunes a domingo para ejecutar el rebalanceo de fin de sesión o emitir el reporte diario.
+        Bucle vigilante 24/7 con Arquitectura de Doble Contador:
+          - Reloj 1 (Alfa): 15:55 America/New_York (entradas, targets y rebalanceo Core).
+          - Reloj 2 (Riesgo): Cada 15 min (09:45–15:40 NY) vigilando en silencio stops tácticos.
         """
         while True:
             try:
@@ -357,18 +434,7 @@ class LiveBotController:
                         now_ny = datetime.now(ZoneInfo("America/New_York"))
                     except Exception:
                         now_ny = datetime.now()
-
-                    hhmm_ny = now_ny.strftime("%H:%M")
-                    today_ny_str = now_ny.strftime("%Y-%m-%d")
-                    target_ny = cfg.get("schedule_time_ny", "15:55")
-
-                    # Disparo diario los 7 días de la semana a la hora fijada de Wall Street (15:55 NY)
-                    if hhmm_ny == target_ny and self._last_auto_run_date != today_ny_str:
-                        self._last_auto_run_date = today_ny_str
-                        t_info = self.get_time_info(target_ny)
-                        trigger_desc = f"Reloj Automático ({target_ny} NY / {t_info['schedule_time_madrid']})"
-                        self.store.append_log(f"Disparando ciclo diario programado: {trigger_desc}", "INFO")
-                        self.run_scan_and_sync(trigger_source=trigger_desc)
+                    self._check_scheduled_clocks(cfg, now_ny)
             except Exception as exc:
                 self.store.append_log(f"Error en bucle horario: {exc}", "ERROR")
             time.sleep(25)
@@ -490,6 +556,81 @@ class LiveBotController:
                 live_start_date = sliced[205].date
         return enriched_universe, live_start_date
 
+    @staticmethod
+    def _apply_intraday_stops_to_universe(
+        raw_universe: dict[str, list[MarketBar]],
+        stops_today: list[dict[str, Any]],
+        today_ny_str: str,
+    ) -> None:
+        """Refleja excursiones intradía que dispararon stops hoy para coherencia con el cierre 15:55 NY."""
+        for st_item in stops_today:
+            sym = str(st_item.get("symbol") or "")
+            bars = raw_universe.get(sym)
+            if not bars:
+                continue
+            trig_px = float(st_item.get("internal_trigger_price") or st_item.get("trigger_price") or 0.0)
+            if trig_px <= 0.0:
+                continue
+            direction = str(st_item.get("direction", "LONG"))
+            last_b = bars[-1]
+            if last_b.date == today_ny_str:
+                if direction == "LONG":
+                    last_b.low = min(last_b.low, trig_px)
+                else:
+                    last_b.high = max(last_b.high, trig_px)
+            elif last_b.date < today_ny_str:
+                bars.append(
+                    MarketBar(
+                        date=today_ny_str,
+                        open=last_b.close,
+                        high=max(last_b.close, trig_px),
+                        low=min(last_b.close, trig_px),
+                        close=trig_px,
+                        adj_close=trig_px,
+                        volume=0,
+                    )
+                )
+
+    @staticmethod
+    def _suppress_same_day_stopped_reentries(
+        live_res: dict[str, Any],
+        stops_today: list[dict[str, Any]],
+        today_ny_str: str,
+    ) -> None:
+        """Evita reabrir en el mismo día (whipsaw) un activo cuyo stop táctico saltó horas antes."""
+        if not stops_today:
+            return
+        stopped_syms = {str(x.get("symbol")) for x in stops_today if x.get("symbol")}
+        targets = live_res.get("targets", {})
+        for sym in list(targets.keys()):
+            if sym not in stopped_syms:
+                continue
+            info = targets[sym]
+            if info.get("tactical_motor") and info.get("entry_date") == today_ny_str:
+                core_w = float(info.get("core_weight", 0.0))
+                if core_w > 0.001:
+                    targets[sym] = {
+                        "weight": round(core_w, 4),
+                        "tactical_weight": 0.0,
+                        "core_weight": round(core_w, 4),
+                        "direction": "LONG",
+                        "motor": "CORE_BULL",
+                        "tactical_motor": "",
+                        "stop_price": 0.0,
+                        "reason": f"Tramo Core mantenido (cooldown intradía activo tras stop en {sym})",
+                    }
+                else:
+                    del targets[sym]
+
+        tactical = live_res.get("tactical", {})
+        if "open_trades" in tactical:
+            tactical["open_trades"] = [
+                ot
+                for ot in tactical["open_trades"]
+                if not (ot.get("symbol") in stopped_syms and ot.get("entry_date") == today_ny_str)
+            ]
+        tactical["target_weights"] = {k: round(v["weight"] * 100.0, 1) for k, v in targets.items()}
+
     def _evaluate_live_engine(self, refresh_remote: bool = True) -> dict[str, dict[str, Any]]:
         """Evalúa en vivo barras diarias y calcula la asignación del Core y motores tácticos."""
         cfg = self.store.get_config()
@@ -516,6 +657,12 @@ class LiveBotController:
             live_scan = self.live_scan_cache or self.summary_data.get("live_scan", {})
             return self._build_fallback_core_targets(live_scan)
 
+        # Sincronizar stops intradía disparados hoy para evitar discrepancia con el cierre 15:55 NY
+        state = self.store.get_state()
+        stops_today = [x for x in state.get("intraday_stops_triggered", []) if str(x.get("date", "")) == today_ny_str]
+        if stops_today:
+            self._apply_intraday_stops_to_universe(raw_universe, stops_today, today_ny_str)
+
         # Sincronizar latest_prices con el último cierre disponible
         for sym, bars in raw_universe.items():
             if bars and sym not in self.market_pulse_cache:
@@ -530,6 +677,8 @@ class LiveBotController:
             max_cta_weight=max_cta,
             max_slots=3,
         )
+        if stops_today:
+            self._suppress_same_day_stopped_reentries(live_res, stops_today, today_ny_str)
         self.live_scan_cache = live_res["live_scan"]
         self.tactical_status_cache = live_res["tactical"]
         return live_res["targets"]
@@ -920,6 +1069,254 @@ class LiveBotController:
         )
         return {"ok": True, "mode": "COPILOT_CONFIRM", "message": msg}
 
+    def _dispatch_closed_trade_alerts(self, orders: list[dict[str, Any]], state_after: dict[str, Any]) -> None:
+        """Envía notificaciones móviles individuales (🟢 / 🔴) por cada operación cerrada."""
+        closed_orders = [o for o in orders if o.get("is_closed_trade")]
+        if not closed_orders:
+            return
+        now_day = datetime.now().strftime("%Y-%m-%d")
+        fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
+        total_eq = float(state_after.get("account", {}).get("total_equity_usd", 10000.0))
+        for co in closed_orders:
+            self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
+
+    def _resolve_position_stop(self, p: dict[str, Any]) -> tuple[str, float, float]:
+        """Devuelve (tactical_motor, broker_stop_price, internal_stop_price) para una posición."""
+        tac_motor = str(p.get("tactical_motor") or "").strip()
+        if not tac_motor:
+            raw_m = str(p.get("motor") or "").strip()
+            if raw_m.startswith("M") and "_" in raw_m:
+                tac_motor = raw_m.split("+")[0]
+        if not tac_motor:
+            return "", 0.0, 0.0
+
+        b_stop = float(p.get("stop_price") or 0.0)
+        int_stop = float(p.get("internal_stop_price") or b_stop)
+        if b_stop <= 0.0:
+            int_sym = p.get("internal_symbol")
+            b_sym = p.get("broker_symbol")
+            for ot in (self.tactical_status_cache or {}).get("open_trades", []):
+                if ot.get("symbol") == int_sym and ot.get("engine_id") == tac_motor:
+                    int_stop = float(ot.get("stop_price") or 0.0)
+                    b_stop = round(int_stop / 45.0, 2) if (int_sym == "ZS" and b_sym == "SOYB") else int_stop
+                    break
+        return tac_motor, b_stop, int_stop
+
+    @staticmethod
+    def _build_post_stop_targets(
+        positions: list[dict[str, Any]],
+        breached_map: dict[str, dict[str, Any]],
+    ) -> dict[str, dict[str, Any]]:
+        """Construye la cartera objetivo tras cerrar únicamente los tramos tácticos cuyos stops saltaron."""
+        post_targets: dict[str, dict[str, Any]] = {}
+        for p in positions:
+            int_sym = p["internal_symbol"]
+            if int_sym not in breached_map:
+                w = round(float(p.get("weight_pct", 0.0)) / 100.0, 4)
+                if w <= 0.001:
+                    continue
+                tac_w = round(float(p.get("tactical_weight_pct", 0.0)) / 100.0, 4)
+                core_w = round(float(p.get("core_weight_pct", 0.0)) / 100.0, 4)
+                post_targets[int_sym] = {
+                    "weight": w,
+                    "tactical_weight": tac_w,
+                    "core_weight": core_w,
+                    "direction": p.get("direction", "LONG"),
+                    "motor": p.get("motor", "CORE_BULL"),
+                    "tactical_motor": p.get("tactical_motor", ""),
+                    "stop_price": float(p.get("internal_stop_price") or p.get("stop_price") or 0.0),
+                    "reason": p.get("reason", "Posición mantenida"),
+                }
+                continue
+
+            b_info = breached_map[int_sym]
+            core_w = round(float(p.get("core_weight_pct", 0.0)) / 100.0, 4)
+            if core_w > 0.001:
+                post_targets[int_sym] = {
+                    "weight": core_w,
+                    "tactical_weight": 0.0,
+                    "core_weight": core_w,
+                    "direction": "LONG",
+                    "motor": "CORE_BULL",
+                    "tactical_motor": "",
+                    "stop_price": 0.0,
+                    "reason": (
+                        f"Stop Loss Intradía en {b_info['motor']} "
+                        f"(${b_info['trigger_price']:.2f} vs stop ${b_info['stop_price']:.2f}); tramo Core preservado"
+                    ),
+                }
+        return post_targets
+
+    def run_intraday_stop_sentinel(
+        self,
+        trigger_source: str = "Centinela Intradía",
+        refresh_pulse: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Reloj 2 (Centinela Silencioso de Riesgo Intradía):
+        Vigila en silencio el stop_price (ATR / Trailing) de las posiciones tácticas abiertas.
+        No abre entradas ni toma beneficios prematuros; si ningún stop es vulnerado, retorna en silencio.
+        """
+        with self._scan_lock:
+            try:
+                now_ny = datetime.now(ZoneInfo("America/New_York"))
+            except Exception:
+                now_ny = datetime.now()
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            today_ny_str = now_ny.strftime("%Y-%m-%d")
+            hhmm_ny = now_ny.strftime("%H:%M")
+
+            state = self.store.get_state()
+            positions = state.get("positions", [])
+            if not positions:
+                state["sentinel_last_check"] = {
+                    "time": now_str,
+                    "ny_time": hhmm_ny,
+                    "checked": 0,
+                    "triggered": 0,
+                    "result": "En reposo (100% Liquidez)",
+                }
+                self.store.save_state(state)
+                return {
+                    "ok": True,
+                    "checked": 0,
+                    "triggered": 0,
+                    "orders_count": 0,
+                    "message": "Centinela Intradía en reposo: sin posiciones abiertas.",
+                }
+
+            if refresh_pulse:
+                self.refresh_market_pulse()
+            broker = self._get_broker()
+            state = broker.get_portfolio_snapshot()
+            positions = state.get("positions", [])
+
+            checked_count = 0
+            breached_map: dict[str, dict[str, Any]] = {}
+            for p in positions:
+                tac_motor, b_stop, int_stop = self._resolve_position_stop(p)
+                if not tac_motor or b_stop <= 0.0:
+                    continue
+                checked_count += 1
+                curr_px = float(p.get("current_price", 0.0))
+                direction = str(p.get("direction", "LONG"))
+                breached = (curr_px <= b_stop) if direction == "LONG" else (curr_px >= b_stop)
+                if breached:
+                    int_sym = p["internal_symbol"]
+                    int_trig = (
+                        round(curr_px * 45.0, 2) if (int_sym == "ZS" and p["broker_symbol"] == "SOYB") else curr_px
+                    )
+                    breached_map[int_sym] = {
+                        "date": today_ny_str,
+                        "time_ny": hhmm_ny,
+                        "symbol": int_sym,
+                        "broker_symbol": p["broker_symbol"],
+                        "motor": tac_motor,
+                        "direction": direction,
+                        "stop_price": b_stop,
+                        "internal_stop_price": int_stop,
+                        "trigger_price": curr_px,
+                        "internal_trigger_price": int_trig,
+                    }
+
+            if not breached_map:
+                state["sentinel_last_check"] = {
+                    "time": now_str,
+                    "ny_time": hhmm_ny,
+                    "checked": checked_count,
+                    "triggered": 0,
+                    "result": "Stops tácticos intactos" if checked_count > 0 else "Solo Core activo (sin stops ATR)",
+                }
+                self.store.save_state(state)
+                return {
+                    "ok": True,
+                    "checked": checked_count,
+                    "triggered": 0,
+                    "orders_count": 0,
+                    "message": "Centinela Intradía: todos los stops intactos.",
+                }
+
+            # Al menos un stop táctico fue vulnerado: registrar, cerrar tramo táctico y notificar 🔴
+            triggered_list = list(breached_map.values())
+            for b_item in triggered_list:
+                self.store.append_log(
+                    f"CENTINELA INTRADÍA: Stop Loss alcanzado en {b_item['broker_symbol']} ({b_item['motor']}) "
+                    f"@ ${b_item['trigger_price']:.2f} (Stop: ${b_item['stop_price']:.2f}). Ejecutando salida protectora.",
+                    "WARN",
+                )
+
+            post_targets = self._build_post_stop_targets(positions, breached_map)
+            stop_reason = f"{trigger_source}: Stop Loss ATR ejecutado en " + ", ".join(
+                f"{x['broker_symbol']} ({x['motor']} @ ${x['trigger_price']:.2f})" for x in triggered_list
+            )
+            ok, orders, msg = broker.execute_target_weights(
+                post_targets,
+                reason_summary=stop_reason,
+                bypass_dd_guard_for_stop_exit=True,
+            )
+
+            state_after = self.store.get_state()
+            hist_stops = list(state_after.get("intraday_stops_triggered", [])) + triggered_list
+            state_after["intraday_stops_triggered"] = hist_stops[-30:]
+            state_after["sentinel_last_check"] = {
+                "time": now_str,
+                "ny_time": hhmm_ny,
+                "checked": checked_count,
+                "triggered": len(triggered_list),
+                "result": f"Stop ejecutado ({', '.join(x['broker_symbol'] for x in triggered_list)})",
+            }
+            self.store.save_state(state_after)
+
+            self._dispatch_closed_trade_alerts(orders, state_after)
+            try:
+                self._evaluate_live_engine(refresh_remote=False)
+            except Exception:
+                pass
+
+            return {
+                "ok": ok,
+                "checked": checked_count,
+                "triggered": len(triggered_list),
+                "orders_count": len(orders),
+                "breached": triggered_list,
+                "message": msg,
+            }
+
+    def get_sentinel_status(self, cfg: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+        """Construye telemetría en vivo del Reloj 2 (Centinela Intradía) para la interfaz web."""
+        enabled = bool(cfg.get("intraday_sentinel_enabled", True))
+        interval = max(1, int(cfg.get("sentinel_interval_minutes", 15)))
+        start_ny = str(cfg.get("sentinel_start_ny", "09:45"))
+        end_ny = str(cfg.get("sentinel_end_ny", "15:40"))
+
+        try:
+            now_ny = datetime.now(ZoneInfo("America/New_York"))
+        except Exception:
+            now_ny = datetime.now()
+        today_ny_str = now_ny.strftime("%Y-%m-%d")
+
+        in_win, win_desc = self.is_sentinel_window_now(now_ny, start_ny=start_ny, end_ny=end_ny)
+        start_info = self.get_time_info(start_ny)
+        end_info = self.get_time_info(end_ny)
+        madrid_start = start_info["schedule_time_madrid"].split(" ")[0]
+        madrid_end = end_info["schedule_time_madrid"]
+
+        positions = state.get("positions", [])
+        protected = sum(1 for p in positions if self._resolve_position_stop(p)[1] > 0.0)
+        stops_today = [x for x in state.get("intraday_stops_triggered", []) if str(x.get("date", "")) == today_ny_str]
+
+        return {
+            "enabled": enabled,
+            "interval_minutes": interval,
+            "window_ny": f"{start_ny}–{end_ny} NY",
+            "window_madrid": f"{madrid_start}–{madrid_end}",
+            "in_window": in_win and enabled,
+            "status_desc": win_desc if enabled else "Centinela Intradía desactivado manualmente.",
+            "protected_positions": protected,
+            "stops_triggered_today": len(stops_today),
+            "last_check": state.get("sentinel_last_check", {}),
+        }
+
     def run_scan_and_sync(
         self, trigger_source: str = "Manual desde Web", simulate_motor: str | None = None
     ) -> dict[str, Any]:
@@ -951,13 +1348,7 @@ class LiveBotController:
             state_after = self.store.get_state()
 
             # Despacho de alertas individuales de operaciones cerradas (🟢 / 🔴)
-            closed_orders = [o for o in orders if o.get("is_closed_trade")]
-            if closed_orders:
-                now_day = datetime.now().strftime("%Y-%m-%d")
-                fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
-                total_eq = float(state_after.get("account", {}).get("total_equity_usd", 10000.0))
-                for co in closed_orders:
-                    self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
+            self._dispatch_closed_trade_alerts(orders, state_after)
 
             # Despacho de notificación
             is_scheduled = "Reloj Automático" in trigger_source
@@ -1002,13 +1393,7 @@ class LiveBotController:
         pulse = self.refresh_market_pulse()
         state_after = self.store.get_state()
         if orders:
-            closed_orders = [o for o in orders if o.get("is_closed_trade")]
-            if closed_orders:
-                now_day = datetime.now().strftime("%Y-%m-%d")
-                fx_rate = ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(now_day)
-                total_eq = float(state_after.get("account", {}).get("total_equity_usd", 10000.0))
-                for co in closed_orders:
-                    self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
+            self._dispatch_closed_trade_alerts(orders, state_after)
             full_msg = self._build_notification_message(
                 f"Aprobado en Copiloto ({prop['trigger_source']})", orders, pulse, state_after
             )
@@ -1059,6 +1444,7 @@ class LiveBotController:
             "state": state,
             "live_scan": self.live_scan_cache or self.summary_data.get("live_scan", {}),
             "tactical": self.tactical_status_cache,
+            "sentinel": self.get_sentinel_status(cfg, state),
         }
 
     def _action_toggle_bot(self, _payload: dict[str, Any]) -> dict[str, Any]:
@@ -1150,6 +1536,7 @@ class LiveBotController:
         dispatch = {
             "TOGGLE_BOT": self._action_toggle_bot,
             "SCAN_NOW": self._action_scan_now,
+            "RUN_SENTINEL_NOW": lambda _: self.run_intraday_stop_sentinel(trigger_source="Chequeo Manual Centinela"),
             "APPROVE_PENDING": lambda _: self.approve_pending(),
             "REJECT_PENDING": lambda _: self.reject_pending(),
             "PANIC_CLOSE_ALL": lambda _: self._action_panic_close_all(),

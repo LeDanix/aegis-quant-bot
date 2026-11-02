@@ -6,7 +6,7 @@ Este documento describe la arquitectura, el funcionamiento de cada una de las pa
 
 ## Índice de Contenidos
 
-1. [Arquitectura General y Rutina Diaria](#1-arquitectura-general-y-rutina-diaria)
+1. [Arquitectura General y Dinámica de Doble Contador](#1-arquitectura-general-y-dinámica-de-doble-contador)
 2. [Sección 1: Inicio (Centro de Mando)](#2-sección-1-inicio-centro-de-mando)
 3. [Sección 2: Cartera (Posiciones y Órdenes)](#3-sección-2-cartera-posiciones-y-órdenes)
 4. [Sección 3: ETFs (Gráficas de Precios y Ficha Europea)](#4-sección-3-etfs-gráficas-de-precios-y-ficha-europea)
@@ -20,11 +20,18 @@ Este documento describe la arquitectura, el funcionamiento de cada una de las pa
 
 ---
 
-## 1. Arquitectura General y Rutina Diaria
+## 1. Arquitectura General y Dinámica de Doble Contador
 
-Aegis-Quant es un sistema de inversión sistemática diseñado para ejecutarse **una sola vez al día**, 5 minutos antes del cierre de las bolsas estadounidenses:
-- **Hora fija:** **15:55 America/New_York** (habitualmente **21:55 CET en Madrid**, ajustándose dinámicamente a 20:55 CET durante las dos semanas de desincronización horaria DST entre EE. UU. y Europa).
-- **Vehículos de Inversión:** ETFs UCITS de réplica física y acumulación negociados en la bolsa alemana **Tradegate Exchange (TGATE)** en **Euros (€)**, evitando la conversión de divisas en Interactive Brokers y cumpliendo al 100% la normativa europea PRIIPs / MiFID II.
+Aegis-Quant es un sistema de inversión sistemática 100% autónomo que opera mediante una **Arquitectura de Doble Contador**, separando la generación de rentabilidad al cierre de la defensa continua frente a desplomes intradía:
+
+1. **Reloj 1 — Reloj Principal de Alfa (`15:55 America/New_York` / `21:55 Madrid`, 1 vez al día):**
+   - Único momento del día autorizado para **abrir nuevas entradas tácticas (`M1`–`M6`)**, ejecutar **salidas por toma de beneficios consolidada** (`Close > SMA5`, `RSI(2) > 75`) y rebalancear el **Core Modo 3 Élite** (`SPY` / `QQQ` / refugios).
+   - Ajusta dinámicamente las dos semanas anuales de desincronización horaria DST entre EE. UU. y Europa (`20:55 CET` vs `21:55 CET`), operando siempre en el pico de liquidez institucional y capturando íntegra la prima nocturna (*Overnight Drift*).
+2. **Reloj 2 — Centinela Silencioso de Riesgo Intradía (`Cada 15 minutos`, `09:45–15:40 America/New_York`):**
+   - Se activa en segundo plano de lunes a viernes únicamente cuando Wall Street está abierto y hay posiciones tácticas en cartera, **omitiendo deliberadamente los primeros 15 minutos de apertura (`09:30–09:44 NY`)** para evitar barridos artificiales de horquilla.
+   - **Cero sobreoperativa:** Nunca abre compras intradía ni corta beneficios antes del cierre; vigila exclusivamente el nivel matemático `stop_price` (`ATR` en `M1/M2/M3/M5/M6` y *trailing stop* Donchian/`3xATR` en `M4`).
+   - **Ejecución limpia y Cooldown Anti-Whipsaw:** Mientras el precio respeta el stop, el Centinela no ejecuta órdenes ni envía notificaciones. Si un desplome agudo intradía perfora el stop, liquida de inmediato **solo el tramo táctico afectado** (preservando intacto el tramo Core si comparten activo), envía un resumen `🔴 OPERACIÓN CERRADA` a Signal e impide recomprar ese motor durante el cierre de las `15:55 NY` de ese mismo día.
+- **Vehículos de Inversión:** ETFs/ETPs UCITS de réplica física y acumulación negociados en la bolsa alemana **Tradegate Exchange (TGATE)** en **Euros (€)**, evitando la conversión de divisas en Interactive Brokers y cumpliendo al 100% la normativa europea PRIIPs / MiFID II.
 - **Estructura de Capital:** Sin apalancamiento financiero, sin deuda y sin derivados sintéticos x3. La exposición total nunca supera el 100% del capital.
 
 ---
@@ -35,18 +42,19 @@ La pantalla de **Inicio** ofrece una visión ejecutiva inmediata del estado del 
 
 ### A. Barra Superior de Estado
 - **Indicador de Conexión:** Muestra si el bot está activo (verde) o pausado (ámbar), el modo de ejecución (`Automático 100%` o `Copiloto`) y el bróker conectado (`Paper Local`, `Alpaca Paper` o `Bróker Real`).
+- **Indicadores de los Dos Relojes y Sesión (`Reloj Alfa` + `Centinela Stops 15m` + `DST`):** Muestra la hora exacta del Reloj 1 (`15:55 NY`), el estado en vivo del **Reloj 2 Centinela Intradía** (`#pt-sentinel-badge`: armado fuera de ventana o en verde indicando cuántos stops vigila cada 15 min entre `09:45–15:40 NY`), y el semáforo de sesión abierta/cerrada en Wall Street junto al desfase horario DST.
 - **Botón "Actualizar Datos":** Realiza una lectura segura y en tiempo real de las cotizaciones y saldos sin emitir órdenes jamás.
-- **Botón "Pausar / Reanudar Bot":** Detiene la ejecución automática de la rutina diaria.
+- **Botón "Pausar / Reanudar Bot":** Detiene la ejecución automática de ambos relojes.
 - **Control de Emergencia ("Liquidar Cartera a Efectivo"):** Botón de pánico protegido por confirmación en 2 pasos que vende todas las posiciones abiertas a mercado en caso de evento imprevisto.
 
 ### B. Tarjetas de Patrimonio (KPIs)
 - **Patrimonio Total:** Valor neto liquidativo de la cuenta (Efectivo + Valor de mercado de posiciones).
 - **Capital Invertido:** Suma del valor de las posiciones actualmente en cartera.
 - **Liquidez Disponible:** Saldo en efectivo disponible para rebalanceos o nuevos motores tácticos.
-- **Drawdown Actual & Cortafuegos:** Porcentaje de caída desde el máximo histórico de la cuenta. Si alcanza el cortafuegos diario (-8.0%), el bot congela compras adicionales.
+- **Drawdown Actual & Cortafuegos de Dos Niveles:** Porcentaje de caída desde el máximo histórico de la cuenta, protegido por el freno de nuevas compras tácticas (`-6.0%` en cuenta real) y el cortafuegos estructural de emergencia (`-15.0%`), permitiendo siempre la salida defensiva de stops del Centinela.
 
 ### C. Motores Tácticos en Vivo (M1–M6)
-Muestra si hoy hay alguna señal táctica activa (Pullback, Divergencia VIX, Corto, CTA, Vol-Crush o Fin de Mes) y la asignación resultante del núcleo Dual-Momentum (SPY y QQQ).
+Muestra si hoy hay alguna señal táctica activa (Pullback, Divergencia VIX, Corto, CTA, Vol-Crush o Fin de Mes), el nivel exacto de **`Stop Centinela ($)`** vigilado cada 15 minutos en cada posición abierta, y la asignación resultante del núcleo Dual-Momentum (SPY y QQQ).
 
 ### D. Monitor de Régimen VTS (Estructura de Volatilidad)
 - **Ratio VIX / VIX3M:** Mide la salud estructural del mercado.
@@ -90,12 +98,13 @@ Dedicada al seguimiento visual y cuantitativo del universo de los 6 ETFs operado
 Contiene la verificación científica del algoritmo durante los últimos 20 años de historia bursátil:
 
 ### Subpestaña 1: Equity y Motores
-- Curva de capital compuesta que muestra el crecimiento de una cuenta base de **$10.000 hasta $341.057** (+3.310% neto) frente al S&P 500 Buy & Hold ($67.756).
-- Gráfica de Drawdown subyacente que demuestra cómo Aegis-Quant limita la caída máxima al **-14,86%**, frente al **-55,19%** sufrido por el S&P 500 en 2008.
+- Curva de capital compuesta que muestra el crecimiento auditado (2007–2026) de una cuenta base de **$10.000 hasta $594.173 brutos** (**$486.886 netos** descontando 5 bps de fricción en IBKR, **22,91% CAGR**, **Sharpe 1,69**) bajo la arquitectura de **Doble Contador**, superpuesta directamente contra la referencia de **Reloj Único 15:55 NY ($551.068 · Sharpe 1,35)** y frente al **S&P 500 Buy & Hold ($53.457 · 8,84% CAGR)**.
+- Gráfica de Drawdown subyacente que demuestra cómo Aegis-Quant limita la caída máxima al **-15,71%** (mejorando el `-16,73%` sin Centinela intradía), frente al **-56,47%** sufrido por el S&P 500 en 2008.
 - Selector de filtros por motor y visualización en escala lineal o logarítmica.
 
-### Subpestaña 2: Estrategia (Fichas Interactivas M1–M6)
-Presenta los 6 motores cuantitativos en una cuadrícula simétrica 3x2. Al pasar el ratón (hover verde) o pulsar en cualquier tarjeta, se abre una **Ficha Técnica Detallada**:
+### Subpestaña 2: Estrategia (4 Módulos de Fundamentos + Fichas Interactivas M1–M6)
+- **Bloque Superior (4 Módulos de Estudio):** Cuatro tarjetas interactivas clicables (`Arquitectura Híbrida Modo 3 Élite`, **`Dinámica de Doble Contador (Alfa + Centinela)`**, `Gestión de Capital y Resolución de Concurrencia`, y `Ejecución Real desde España y Fiscalidad`), con tablas empíricas 2007–2026, estudio de velas horarias y microestructura de la prima nocturna (*Overnight Drift*).
+- **Bloque Inferior (6 Motores Tácticos M1–M6):** Cuadrícula simétrica 3x2. Al pasar el ratón (hover verde) o pulsar en cualquier tarjeta, se abre una **Ficha Técnica Detallada**:
 1. **Fundamento Financiero y Microestructura:** Explicación rigurosa de por qué existe la anomalía y quién pierde el dinero que el motor captura.
 2. **Ejemplo Práctico Real con Velas Japonesas:** Gráfica interactiva de un trade real del backtest (ej. QQQ en el crash del COVID de marzo 2020 con +5.16% en 24h, o Petróleo USO con +40.0% en 34 sesiones), mostrando vela de entrada, vela de salida y explicación de la operación.
 3. **Reglas Algorítmicas:** Condiciones exactas de entrada y salida programadas en Python.
@@ -108,8 +117,8 @@ Presenta los 6 motores cuantitativos en una cuadrícula simétrica 3x2. Al pasar
 - Sensibilidad a costes de fricción (0 a 35 puntos básicos de spread y comisiones).
 - Tabla de rentabilidad año a año con cálculo de Alpha generado frente al S&P 500.
 
-### Subpestaña 4: Simulador e Histórico de 780 Operaciones
-- Tabla completa y filtrable de todas y cada una de las 780 operaciones ejecutadas por el modelo desde 2007, con fecha de entrada, precio, fecha de salida, duración en días, resultado % y capital tras la operación.
+### Subpestaña 4: Simulador e Histórico de 809 Operaciones
+- Tabla completa y filtrable de todas y cada una de las **809 operaciones** ejecutadas por el modelo de Doble Contador desde 2007, con fecha de entrada, precio, stop asignado, fecha de salida, duración en días, resultado % y capital tras la operación.
 
 ### Subpestaña 5: Módulo Fiscal Automático AEAT / IRPF
 Motor de liquidación tributaria oficial para inversores en España:
@@ -178,7 +187,7 @@ Si deseas reiniciar también el libro contable de simulación a cero absoluto pa
 
 ### C. ¿Qué ocurre si pulso sincronizar fuera de la hora de mercado?
 
-El algoritmo de Aegis-Quant está matemáticamente calibrado para operar sobre los precios de cierre diarios (**15:55 NY / 21:55 CET**).
-- Si ejecutas un escaneo a las 12:00 del mediodía o con mercado cerrado, los precios intradía pueden generar señales prematuras o falsas rupturas. Además, los spreads de compra/venta en Tradegate son más amplios fuera del horario regular.
-- Por esta razón, el botón de la pantalla de Inicio se ha configurado como **"Actualizar Datos"** (solo lectura de cotizaciones y saldos, sin riesgo de lanzar órdenes).
+El algoritmo de generación de alfa de Aegis-Quant está matemáticamente calibrado para evaluar entradas y tomas de beneficio sobre los precios de cierre diarios (**Reloj 1: 15:55 NY / 21:55 CET**), mientras que la protección ante caídas súbitas ya la ejecuta automáticamente el **Reloj 2 (Centinela Silencioso de Stops cada 15 minutos, 09:45–15:40 NY)**.
+- Si fuerzas un rebalanceo completo a las 12:00 del mediodía o con Wall Street cerrado, los precios intradía pueden inducir compras prematuras antes de que termine la capitulación institucional, y además los spreads en Tradegate son más amplios fuera del solapamiento con EE. UU.
+- Por esta razón, el botón de la pantalla de Inicio está configurado como **"Actualizar Datos"** (solo lectura de cotizaciones y saldos, sin riesgo de lanzar órdenes), y las alertas `🟢/🔴 OPERACIÓN CERRADA` en Signal se emiten automáticamente cada vez que el Reloj 1 o el Centinela cierran una operativa.
 - El botón de rebalanceo manual se encuentra protegido en la sección **Sistema** bajo confirmación expresa, reservado únicamente para situaciones en las que el servidor haya estado apagado a las 21:55 CET y necesites forzar la ejecución al reanudarlo.

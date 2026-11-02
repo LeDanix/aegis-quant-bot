@@ -60,10 +60,13 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
         """Dynamic trailing stop: highest of initial stop, 10-day low, and 3x ATR below peak."""
         return max(initial_stop, b.prev_low_10, highest_close - 3.0 * b.atr14)
 
-    def _check_exit(self, b: EnrichedBar, days: int, trailing_stop: float) -> tuple[bool, float, str]:
+    def _check_exit(
+        self, b: EnrichedBar, days: int, trailing_stop: float, intraday_stops: bool = True
+    ) -> tuple[bool, float, str]:
         """Checks trailing stop and trend exhaustion exits."""
-        if b.low <= trailing_stop:
-            exit_price = trailing_stop if b.open > trailing_stop else b.open
+        low_ref = b.low if intraday_stops else b.close
+        if low_ref <= trailing_stop:
+            exit_price = (trailing_stop if b.open > trailing_stop else b.open) if intraday_stops else b.close
             return True, exit_price, "Trailing Stop Donchian 10d / 3xATR"
 
         if b.close < b.sma50:
@@ -80,6 +83,7 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
         series: list[EnrichedBar],
         start_date: str = "2007-01-01",
         include_open: bool = False,
+        intraday_stops: bool = True,
     ) -> list[ClosedTrade]:
         """Executes a chronological historical simulation of Motor 4."""
         trades: list[ClosedTrade] = []
@@ -116,7 +120,9 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
                     highest_close = b.close
 
                 trailing_stop = self._calculate_trailing_stop(b, stop_price, highest_close)
-                exit_flag, exit_price, exit_reason = self._check_exit(b, days, trailing_stop)
+                exit_flag, exit_price, exit_reason = self._check_exit(
+                    b, days, trailing_stop, intraday_stops=intraday_stops
+                )
 
                 if exit_flag:
                     raw_ret = ((exit_price - entry_bar.close) / entry_bar.close) * 100.0
@@ -139,11 +145,17 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
                             entry_reason=entry_reason,
                             exit_reason=exit_reason,
                             meta_confidence=1.0,
+                            stop_price=round(trailing_stop, 2),
                         )
                     )
                     in_pos = False
 
         if include_open and in_pos and entry_bar is not None:
+            active_stop = (
+                stop_price
+                if entry_idx == len(series) - 1
+                else self._calculate_trailing_stop(series[-1], stop_price, highest_close)
+            )
             trades.append(
                 self.build_open_trade(
                     symbol=symbol,
@@ -154,6 +166,7 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
                     stop_distance_pct=stop_dist_pct,
                     entry_reason=entry_reason,
                     meta_confidence=1.0,
+                    stop_price=active_stop,
                 )
             )
 

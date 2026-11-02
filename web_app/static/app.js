@@ -2617,17 +2617,162 @@ const STRATEGY_TOPICS = {
         <!-- 4. Diagrama visual de flujo -->
         <div class="panel p-4 space-y-2.5">
           <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Diagrama de Decisión Diario (Evaluado a las 21:55 CET)
+            Diagrama Operativo de Doble Contador (Alfa 15:55 NY + Riesgo Intradía 15m)
           </div>
           <div class="p-3 rounded bg-slate-950 text-slate-200 font-mono text-[11px] leading-relaxed border border-slate-800 overflow-x-auto">
-[Reloj 21:55 CET] &rarr; Escaneo de Mercado Institucional
+[Reloj 1 · 15:55 NY / 21:55 Madrid] &rarr; Escaneo Único Diario de Alfa y Rebalanceo
        │
-       ├─&gt; 1. ¿Hay señales en M1–M6? ──&gt; SÍ: Reserva capital táctico (Sizing Paridad Riesgo 2.5%)
+       ├─&gt; 1. ¿Señales en M1–M6 o Targets consolidados? ──&gt; SÍ: Ejecuta entradas/salidas (Paridad Riesgo 2.5%)
        │
        └─&gt; 2. Capital Restante (Ocioso) = 100% - Exposición Táctica
-                 │
-                 ├─&gt; VIX/VIX3M &lt; 0.96 &amp; SPY &gt; SMA200 (Contango): Dual-Momentum SPY/QQQ (VolTarget 16%)
-                 └─&gt; VIX/VIX3M &ge; 1.00 o SPY &lt; SMA200 (Estrés): 0% Bolsa Pasiva · Refugio en Oro/Bonos
+                 ├─&gt; Contango (VIX/VIX3M &lt; 0.96 &amp; SPY &gt; SMA200): Dual-Momentum SPY/QQQ (VolTarget 16%)
+                 └─&gt; Estrés / Backwardation (VIX/VIX3M &ge; 1.00): 0% Bolsa Pasiva · Refugio Oro/Bonos
+
+[Reloj 2 · Cada 15 min · 09:45–15:40 NY] &rarr; Centinela Silencioso de Riesgo Intradía
+       │
+       ├─&gt; Stops ATR / Trailing intactos ──&gt; 0 órdenes · 0 mensajes (deja respirar el rebote)
+       └─&gt; Precio cruza stop_price táctico ──&gt; Cierre protector inmediato + Alerta Signal de salida
+          </div>
+        </div>
+      </div>
+    `
+  },
+
+  DUAL_CLOCK: {
+    badge: 'Doble Contador 24/7',
+    title: 'Dinámica de Doble Contador: Reloj Alfa (15:55 NY) + Centinela Intradía (15m)',
+    subtitle: 'Separación Institucional entre Generación de Alfa al Cierre y Control Continuo de Riesgo',
+    render: () => `
+      <div class="space-y-4 text-xs leading-relaxed">
+        <!-- 1. KPIs del Estudio Empírico -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
+          <div class="p-2.5 rounded-md bg-brand-50/60 dark:bg-slate-800/60 border border-brand-200 dark:border-brand-800">
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Reloj 1 · Alfa y Core</span>
+            <span class="font-bold text-brand-700 dark:text-brand-300">15:55 NY (1x/día)</span>
+          </div>
+          <div class="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Reloj 2 · Centinela Stops</span>
+            <span class="font-bold text-slate-900 dark:text-slate-100">Cada 15m (09:45–15:40)</span>
+          </div>
+          <div class="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Mejora Ratio Sharpe</span>
+            <span class="font-bold text-brand-700 dark:text-brand-300">1.69 vs 1.35 (+25%)</span>
+          </div>
+          <div class="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Prima Nocturna RSI(2)&lt;10</span>
+            <span class="font-bold text-slate-900 dark:text-slate-100">85.5% en Noche 1</span>
+          </div>
+        </div>
+
+        <!-- 2. Cómo funcionan los dos relojes -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-md border border-brand-200 dark:border-brand-800 bg-brand-50/50 dark:bg-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-brand-900 dark:text-brand-200 text-xs">Reloj 1: Reloj Principal de Alfa (15:55 NY)</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300">21:55 Madrid</span>
+            </div>
+            <p class="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">
+              Único momento del día autorizado para <b>abrir nuevas posiciones tácticas (M1–M6)</b>, ejecutar <b>salidas por toma de beneficios consolidada</b> (<code>Close &gt; SMA5</code>, <code>RSI(2) &gt; 75</code>) y rebalancear el <b>Core Modo 3 Élite</b>. Opera en el pico mundial de liquidez institucional (<i>Closing Auction</i>) con horquillas mínimas y captura íntegra la prima nocturna (<i>Overnight Drift</i>).
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-900 dark:text-slate-100 text-xs">Reloj 2: Centinela Silencioso Intradía (Cada 15m)</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200">09:45–15:40 NY</span>
+            </div>
+            <p class="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">
+              Corre en segundo plano cada 15 minutos solo con Wall Street abierto, omitiendo los primeros 15 minutos de ruido de apertura (<code>09:30–09:44 NY</code>). <b>Jamás abre compras ni corta ganancias antes del cierre</b>: vigila únicamente el <code>stop_price</code> (ATR / Trailing). Si está a salvo no hace nada ni envía spam; si un desplome intradía rompe el stop, cierra el tramo táctico al instante y emite la alerta de salida a Signal.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3. Tabla Empírica 2007-2026: Las 5 Arquitecturas -->
+        <div class="panel p-4 space-y-2.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+            Evidencia Empírica Auditada (2007–2026 · $10,000 Iniciales · Cartera Completa Modo 3 Élite)
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-[11px] font-mono tabular-nums">
+              <thead class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <tr>
+                  <th class="p-2 font-semibold font-sans">Arquitectura Horaria</th>
+                  <th class="p-2 font-semibold font-sans text-right">Capital Bruto</th>
+                  <th class="p-2 font-semibold font-sans text-right">Neto (5 bps)</th>
+                  <th class="p-2 font-semibold font-sans text-right">CAGR Bruto</th>
+                  <th class="p-2 font-semibold font-sans text-right">Máx DD</th>
+                  <th class="p-2 font-semibold font-sans text-right">Sharpe</th>
+                  <th class="p-2 font-semibold font-sans text-right">Trades</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr class="bg-brand-50/50 dark:bg-brand-950 font-bold">
+                  <td class="p-2 font-sans text-brand-800 dark:text-brand-200">1. Doble Contador (15:55 NY + Centinela Stops)</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">$594,173</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">$486,886</td>
+                  <td class="p-2 text-right">22.91%</td>
+                  <td class="p-2 text-right">-15.71%</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">1.69</td>
+                  <td class="p-2 text-right">809</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-sans text-slate-800 dark:text-slate-200">2. Reloj Único 1x/día (Todo a las 15:55 NY)</td>
+                  <td class="p-2 text-right">$551,068</td>
+                  <td class="p-2 text-right">$455,175</td>
+                  <td class="p-2 text-right">22.45%</td>
+                  <td class="p-2 text-right">-16.73%</td>
+                  <td class="p-2 text-right">1.35</td>
+                  <td class="p-2 text-right">773</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-sans text-slate-600 dark:text-slate-400">3. Entradas 15:55 + Take-Profit y Stop Intradía</td>
+                  <td class="p-2 text-right">$410,120</td>
+                  <td class="p-2 text-right">$304,913</td>
+                  <td class="p-2 text-right">20.61%</td>
+                  <td class="p-2 text-right">-16.92%</td>
+                  <td class="p-2 text-right">1.51</td>
+                  <td class="p-2 text-right">841</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-sans text-slate-600 dark:text-slate-400">4. Escaneo Continuo Intradía Total (Entradas + Salidas)</td>
+                  <td class="p-2 text-right">$330,115</td>
+                  <td class="p-2 text-right">$226,702</td>
+                  <td class="p-2 text-right">19.34%</td>
+                  <td class="p-2 text-right">-17.75%</td>
+                  <td class="p-2 text-right">1.41</td>
+                  <td class="p-2 text-right">1,029</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-sans text-red-700 dark:text-red-400">5. Ejecución Apertura Siguiente (09:30 NY)</td>
+                  <td class="p-2 text-right text-red-700 dark:text-red-400">$144,619</td>
+                  <td class="p-2 text-right text-red-700 dark:text-red-400">$108,917</td>
+                  <td class="p-2 text-right">14.44%</td>
+                  <td class="p-2 text-right">-23.74%</td>
+                  <td class="p-2 text-right">0.96</td>
+                  <td class="p-2 text-right">811</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+            <b>Experimento adicional con velas de 1 Hora (2025–2026):</b> Revisar señales 7 veces al día dispara las operaciones de 19 a 135 en SPY y hunde la rentabilidad neta del <b>+16.61% al +5.50%</b> por falsos rebotes a mediodía, degradación de horquillas y bloqueos fiscales de la regla de los 2 meses en España.
+          </p>
+        </div>
+
+        <!-- 4. Por qué el mercado premia el cierre y penaliza el ruido intradía -->
+        <div class="panel p-4 space-y-2 bg-slate-50/70 dark:bg-slate-800/50">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Microestructura: Prima Nocturna (Overnight Drift) y Cooldown Anti-Whipsaw
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px] text-slate-600 dark:text-slate-300">
+            <div class="p-2.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <span class="font-bold text-slate-900 dark:text-slate-100 block mb-1">Prima Nocturna (Fed NY / Cooper et al.)</span>
+              Entre 2007 y 2026, $10,000 invertidos solo de noche (16:00 &rarr; 09:30) generaron <b>$72,421 en QQQ</b> frente a solo $22,844 durante la sesión abierta. En extremos <code>RSI(2)&lt;10</code>, el <b>85.5% del rebote</b> ocurre esa misma primera noche tras comprar a las 15:55 NY.
+            </div>
+            <div class="p-2.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <span class="font-bold text-slate-900 dark:text-slate-100 block mb-1">Separación Táctico vs Core &amp; Cooldown</span>
+              Si un activo comparte tramo táctico + Core (ej. <code>M1_PULLBACK+CORE</code>), el Centinela cierra <b>únicamente el tramo táctico</b> si salta su stop ATR, preservando el Core y activando <i>cooldown</i> ese día para impedir recompras erráticas a las 15:55 NY.
+            </div>
           </div>
         </div>
       </div>
@@ -2743,16 +2888,19 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
           </div>
         </div>
 
-        <!-- 2. La rutina diaria de las 21:55 CET -->
+        <!-- 2. La rutina diaria de las 21:55 CET + Centinela Intradía -->
         <div class="panel p-4 space-y-2 bg-slate-50/70 dark:bg-slate-800/50">
           <div class="text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-            La Rutina Diaria de las 21:55 CET
+            Doble Contador desde España: Cierre 21:55 CET + Protección Intradía (15:45–21:40 CET)
           </div>
           <p class="text-slate-700 dark:text-slate-300">
-            Exactamente 5 minutos antes del cierre de Wall Street, el bot ejecuta el escaneo de mercado sobre los 6 motores. Si se activa una señal, genera una propuesta con el número exacto de participaciones en Euros para enviar a Interactive Brokers.
+            <b>Reloj 1 (21:55 CET / 15:55 NY):</b> Exactamente 5 minutos antes del cierre de Wall Street, el bot evalúa los 6 motores y ejecuta entradas, salidas por objetivo y rebalanceos mediante órdenes <code>Limit DAY</code> en Euros sobre Tradegate.
           </p>
           <p class="text-slate-700 dark:text-slate-300">
-            <b>Por qué Tradegate Exchange:</b> La directiva europea PRIIPs prohíbe comercializar fondos estadounidenses directos (como SPY o QQQ) a minoristas en Europa por no tener folleto KID en español. Tradegate opera hasta las 22:00 CET y negocia réplicas UCITS acumulativas en Euros, permitiendo operar a la vez que Wall Street sin apalancamiento de futuros y sin comisiones de cambio de divisa.
+            <b>Reloj 2 (15:45–21:40 CET / 09:45–15:40 NY, cada 15 min):</b> El Centinela Silencioso vigila el nivel exacto de Stop Loss ATR de las posiciones tácticas abiertas (complementable con órdenes <code>Stop-Limit GTC</code> nativas en IBKR Tradegate) sin generar sobreoperativa ni bloqueos innecesarios de la regla fiscal de los 2 meses.
+          </p>
+          <p class="text-slate-700 dark:text-slate-300">
+            <b>Por qué Tradegate Exchange:</b> La directiva europea PRIIPs impide comercializar ETFs estadounidenses directos (SPY/QQQ) a minoristas en Europa. Tradegate opera hasta las 22:00 CET sobre réplicas UCITS acumulativas en Euros, alineada minuto a minuto con Wall Street y sin comisiones de cambio de divisa.
           </p>
         </div>
 
@@ -3444,6 +3592,12 @@ function updateMainCharts() {
   const dates = curve.map((pt) => pt.date);
   const modeValues = curve.map((pt) => pt.bot_eq);
   const sp500Values = curve.map((pt) => pt.spy_eq);
+  const hasSingleClock = ACTIVE_MODE_ID === 'MODO_3_ELITE' && curve.some((pt) => pt.single_clock_eq !== undefined);
+  const singleClockValues = hasSingleClock ? curve.map((pt) => pt.single_clock_eq ?? pt.bot_eq) : [];
+  const primarySeriesName = ACTIVE_MODE_ID === 'MODO_3_ELITE'
+    ? 'Modo 3 Élite · Doble Contador (15:55 NY + Centinela)'
+    : 'Modo 3 Élite (6 Motores + VTS)';
+  const singleClockSeriesName = 'Reloj Único 15:55 NY (Sin Centinela)';
 
   // Superposición opcional de Simulación Bitcoin M4 (2020-2026)
   let btcModeValues = [];
@@ -3536,7 +3690,9 @@ function updateMainCharts() {
     },
     legend: {
       type: 'scroll',
-      data: ['Modo 3 Élite (6 Motores + VTS)', 'S&P 500 (Buy & Hold)'],
+      data: hasSingleClock
+        ? [primarySeriesName, singleClockSeriesName, 'S&P 500 (Buy & Hold)']
+        : [primarySeriesName, 'S&P 500 (Buy & Hold)'],
       right: isMobile ? '4px' : '16px',
       left: isMobile ? '4px' : 'auto',
       top: '4px',
@@ -3574,13 +3730,26 @@ function updateMainCharts() {
         lineStyle: { color: th.spyLine, width: 1.6, type: 'dashed' },
         itemStyle: { color: th.spyLine },
       },
+      ...(hasSingleClock
+        ? [
+            {
+              name: singleClockSeriesName,
+              type: 'line',
+              data: singleClockValues,
+              smooth: false,
+              showSymbol: false,
+              lineStyle: { color: '#d97706', width: 1.5, type: 'dotted' },
+              itemStyle: { color: '#d97706' },
+            },
+          ]
+        : []),
       {
-        name: 'Modo 3 Élite (6 Motores + VTS)',
+        name: primarySeriesName,
         type: 'line',
         data: modeValues,
         smooth: false,
         showSymbol: false,
-        lineStyle: { color: th.botLine, width: 2.2 },
+        lineStyle: { color: th.botLine, width: 2.3 },
         itemStyle: { color: th.botLine },
         areaStyle: { color: th.botArea },
       },
@@ -3613,6 +3782,7 @@ function updateMainCharts() {
 
   const ddValues = curve.map((pt) => pt.bot_dd);
   const spDdValues = curve.map((pt) => pt.spy_dd);
+  const singleDdValues = hasSingleClock ? curve.map((pt) => pt.single_clock_dd ?? pt.bot_dd) : [];
 
   const ddOption = {
     backgroundColor: th.bg,
@@ -3671,8 +3841,19 @@ function updateMainCharts() {
         lineStyle: { color: th.ddSpyLine, width: 1.2 },
         areaStyle: { color: th.ddSpyArea },
       },
+      ...(hasSingleClock
+        ? [
+            {
+              name: 'Drawdown Reloj Único 15:55 NY',
+              type: 'line',
+              data: singleDdValues,
+              showSymbol: false,
+              lineStyle: { color: '#d97706', width: 1.2, type: 'dotted' },
+            },
+          ]
+        : []),
       {
-        name: 'Drawdown Modo 3 Élite',
+        name: 'Drawdown Modo 3 Élite · Doble Contador',
         type: 'line',
         data: ddValues,
         showSymbol: false,
@@ -4270,6 +4451,32 @@ function updateScheduleAndDstUI(data, cfg) {
       dstBadge.title = `${reasonDesc} El bot de Aegis vigila 24/7 y ejecutará el rebalanceo al cierre (${data?.schedule_time_madrid || (diffHours === 5 ? '20:55 CET' : '21:55 CET')}).`;
     }
   }
+
+  const sentinelBadge = document.getElementById('pt-sentinel-badge');
+  if (sentinelBadge) {
+    const sent = data?.sentinel || {};
+    const enabled = sent.enabled !== false;
+    const interval = sent.interval_minutes || 15;
+    const winNy = sent.window_ny || '09:45–15:40 NY';
+    const winMad = sent.window_madrid ? ` (${sent.window_madrid})` : '';
+    const protCount = Number(sent.protected_positions || 0);
+    const lastChk = sent.last_check?.ny_time ? ` · Últ. chequeo ${sent.last_check.ny_time} NY (${sent.last_check.result || 'OK'})` : '';
+
+    if (!enabled) {
+      sentinelBadge.textContent = 'Centinela Intradía Pausado';
+      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700';
+      sentinelBadge.title = 'Reloj 2 desactivado manualmente.';
+    } else if (sent.in_window) {
+      const protTxt = protCount > 0 ? `${protCount} stops vigilados` : 'en guardia';
+      sentinelBadge.textContent = `● Centinela Stops ${interval}m (${protTxt})`;
+      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
+      sentinelBadge.title = `Reloj 2 activo cada ${interval} min entre ${winNy}${winMad}. Vigila stops ATR en silencio sin sobreoperar.${lastChk}`;
+    } else {
+      sentinelBadge.textContent = `Centinela Stops ${interval}m (${winNy})`;
+      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
+      sentinelBadge.title = `Reloj 2 armado (${winNy}${winMad}): ${sent.status_desc || 'En espera de ventana intradía.'}${lastChk}`;
+    }
+  }
 }
 
 // ============================================================================
@@ -4377,7 +4584,7 @@ function renderTacticalEnginesCard(data, cfg) {
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    <span>Entrada: $${Number(t.entry_price || 0).toFixed(2)} -> Actual: $${Number(t.current_price || 0).toFixed(2)}</span>
+                    <span>Entrada: $${Number(t.entry_price || 0).toFixed(2)} -> Actual: $${Number(t.current_price || 0).toFixed(2)}${Number(t.stop_price || 0) > 0 ? ` · Stop Centinela: $${Number(t.stop_price).toFixed(2)}` : ''}</span>
                     <span>${t.days_held ?? 0}d en cartera (${escHtml(t.entry_date || '--')})</span>
                   </div>
                   ${t.reason ? `<p class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">${escHtml(t.reason)}</p>` : ''}

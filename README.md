@@ -2,7 +2,7 @@
 
 **Aegis-Quant** is an institutional-grade, white-box quantitative portfolio engine built with strict Object-Oriented Programming (OOP) design patterns. It integrates mean-reversion and cross-asset momentum principles with apex quantitative techniques: **Volatility Term Structure (VTS VIX/VIX3M) regime filtering**, **Target Volatility sizing**, **Cross-Asset Dual Momentum**, and **Meta-Labeling with Fractional Kelly risk management**.
 
-The flagship configuration is **Mode 3 Élite**, an ensemble of 6 complementary tactical engines (`M1`–`M6`) hedging equity drawdowns while maximizing risk-adjusted compound annual growth (audited 2007–2026: CAGR 19.54% vs S&P 500 9.24%, Max DD -14.86% vs -56.03%, Sharpe 1.61, Calmar 1.31).
+The flagship configuration is **Mode 3 Élite (Dual-Clock Architecture)**, an ensemble of 6 complementary tactical engines (`M1`–`M6`) plus adaptive Dual-Momentum Core and silent intraday ATR stop protection (audited 2007–2026 on `$10,000` initial capital: **`$594,173` gross / `$486,886` net at 5 bps**, **CAGR 22.91%** vs S&P 500 **8.84%**, **Max DD -15.71%** vs **-56.47%**, **Sharpe 1.69**, **Sortino 3.52**, **Calmar 1.46**, **809 trades**).
 
 ---
 
@@ -12,29 +12,38 @@ The flagship configuration is **Mode 3 Élite**, an ensemble of 6 complementary 
 aegis-quant/
 ├── aegis_quant/
 │   ├── models/
-│   │   └── market_models.py        # Domain entities: MarketBar, EnrichedBar, TradeSignal, ClosedTrade
+│   │   └── market_models.py        # Domain entities: MarketBar, EnrichedBar, TradeSignal, ClosedTrade (with stop_price)
 │   ├── data/
-│   │   └── market_repository.py    # MarketDataRepository: Cache & Yahoo Finance ingestion (SPY, QQQ, GLD, TLT, etc.)
+│   │   ├── market_repository.py    # MarketDataRepository: Cache & Yahoo Finance ingestion (SPY, QQQ, GLD, TLT, USO, ZS, BTC)
+│   │   └── etf_chart_service.py    # Isolated OHLCV & hourly chart service for the 7 operational ETFs
 │   ├── indicators/
 │   │   └── quant_feature_engine.py # QuantFeatureEngine: RSI(2), Bollinger Bands, ATR(14), Realized Vol, VTS Ratio
-│   ├── strategies/
-│   │   └── strategies.py           # Polymorphic BaseStrategy hierarchy & 5 Quantitative Engines (M1 - M5)
+│   ├── strategies/                 # Polymorphic BaseStrategy hierarchy & 6 Quantitative Engines (m1..m6)
+│   │   ├── base.py                 # BaseStrategy contract (intraday_stops Dual-Clock support & stop_price tracking)
+│   │   ├── m1_pullback.py          # M1: Pullback Mean-Reversion Extreme
+│   │   ├── m2_vix_divergence.py    # M2: VIX Term Structure Divergence
+│   │   ├── m3_bear_short.py        # M3: Bear Crisis Short (-1x inverse UCITS)
+│   │   ├── m4_cta_trend.py         # M4: Cross-Asset CTA Trend Follower (GLD, TLT, USO, ZS, BTC 15% cap)
+│   │   ├── m5_vol_crush.py         # M5: Post-Panic Volatility Crush
+│   │   └── m6_totm_flow.py         # M6: Turn-of-the-Month Institutional Liquidity Flow
 │   ├── risk/
-│   │   └── meta_kelly_sizer.py     # MetaLabelRiskManager: Fractional Kelly, VTS Volatility Regime, Vol Targeting
+│   │   └── meta_kelly_sizer.py     # MetaLabelRiskManager: Risk-parity stop sizing, VTS Regime, Vol Targeting
 │   ├── portfolio/
-│   │   └── aegis_engine.py         # AegisPortfolioEngine: Historical cash simulation, margin checks & live scanning
+│   │   └── aegis_engine.py         # AegisPortfolioEngine: Dual-Clock simulation, margin checks & live scanning
+│   ├── tax/
+│   │   └── spanish_tax_engine.py   # SpanishTaxAuditor: AEAT FIFO, ECB FX, 2-month wash-sale rule & Modelo 720
 │   ├── live/
-│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter & AlpacaPaperBrokerAdapter (Polymorphic broker layer)
-│   │   ├── notifier_service.py     # MultiChannelNotifier: Signal (CallMeBot/REST) & Telegram alerting
-│   │   ├── config_store.py         # Thread-safe persistent configuration store (data/bot_config.json)
-│   │   └── bot_controller.py       # LiveBotController: Automation runner, order execution & emergency kill-switches
+│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter & AlpacaPaperBrokerAdapter (partial tactical exits & stops)
+│   │   ├── notifier_service.py     # SignalRestNotifier: CallMeBot / Signal REST alerts & closed-trade P&L summaries
+│   │   ├── config_store.py         # Thread-safe atomic persistent configuration store (data/bot_live_config.json)
+│   │   └── bot_controller.py       # LiveBotController: Dual-Clock runner (15:55 NY Alpha + 15m Intraday Stop Sentinel)
 │   └── robustness/
 │       └── robustness_analyzer.py  # Monte Carlo (1,000 runs), Execution Friction stress tests & subperiod validation
 ├── web_app/
 │   ├── server.py                   # High-performance REST API & web dashboard backend (port 8085)
-│   ├── index.html                  # Minimalist institutional single-page frontend (White & Emerald theme)
+│   ├── index.html                  # Minimalist institutional single-page frontend (White & Emerald / Matte Dark)
 │   └── static/
-│       └── app.js                  # Apache ECharts 5, state management, modal forms, and live monitoring
+│       └── app.js                  # Apache ECharts 5, Dual-Clock comparative curves, interactive strategy modals
 ├── data/                           # Backtest summary JSON, historical price caches, and bot live states
 ├── pyproject.toml                  # Standard Poetry configuration & dependency specification
 ├── poetry.lock                     # Locked dependency tree
@@ -95,11 +104,26 @@ Navigate to:
 
 ---
 
+## Dual-Clock Execution Architecture ("Doble Contador")
+
+Aegis-Quant separates **Alpha Generation** from **Intraday Tail-Risk Defense** via two synchronized autonomous clocks inside `LiveBotController`:
+
+1. **Clock 1 — Primary Alpha & Core Rebalance (`15:55 America/New_York` / `21:55 Madrid`, 1x/day)**:
+   - Exclusive window authorized to **open new tactical entries (`M1`–`M6`)**, execute **consolidated profit-taking exits** (`Close > SMA(5)`, `RSI(2) > 75`), and rebalance **Core Mode 3 Élite**.
+   - Executes during peak global liquidity (*NYSE Closing Auction* / *Tradegate US overlap*), capturing the institutional **Overnight Drift** (where 85.5% of extreme `RSI(2) < 10` mean-reversion alpha accrues on Night 1) while avoiding midday noise and wash-sale tax friction.
+2. **Clock 2 — Silent Intraday Stop Sentinel (`Every 15 minutes`, `09:45–15:40 America/New_York`)**:
+   - Runs silently in the background on active NYSE sessions (deliberately skipping the noisy `09:30–09:44 NY` opening auction).
+   - **Never opens entries and never cuts winning trades early**: exclusively monitors active tactical `stop_price` levels (`ATR` stops on `M1/M2/M3/M5/M6` and dynamic Donchian/`3xATR` trailing stops on `M4`).
+   - When positions are safe, it performs zero orders and emits zero notification spam. If an acute intraday sell-off breaches a tactical stop, it immediately closes **only the tactical tranche** (preserving any shared Core allocation), dispatches a `🔴 OPERACIÓN CERRADA` summary to Signal, and activates a same-day anti-whipsaw cooldown at `15:55 NY`.
+   - **Audited Impact (2007–2026)**: Improves Sharpe Ratio from **1.35 to 1.69 (+25%)**, reduces Max Drawdown from **-16.73% to -15.71%**, and increases net compounded equity (5 bps IBKR friction) from **$455,175 to $486,886**.
+
+---
+
 ## Live Operations & Notifications
 
-- **Local Paper Trading (`LocalPaperBrokerAdapter`)**: Runs real-time paper execution without requiring third-party credentials. Simulates order execution, slippage, and portfolio valuation.
-- **Signal Mobile Alerts**: Native integration with CallMeBot Signal Gateway or self-hosted Signal CLI REST API. Delivers daily regime states, entry/exit orders, and emergency drawdown notifications directly to your phone.
-- **Interactive Web Interface**: Minimalist institutional design displaying active portfolio allocations, pending signals, interactive equity curves with trade markers, and stress-test diagnostics.
+- **Local Paper Trading (`LocalPaperBrokerAdapter`)**: Runs real-time paper execution without requiring third-party credentials. Simulates order execution, slippage, partial tactical tranche exits, and portfolio valuation.
+- **Signal Mobile Alerts**: Native integration with CallMeBot Signal Gateway or self-hosted Signal CLI REST API. Delivers daily regime states, entry/exit orders, `🟢/🔴` realized P&L trade summaries, and emergency drawdown notifications directly to your phone.
+- **Interactive Web Interface**: Minimalist institutional design displaying active portfolio allocations, live Sentinel stop telemetry, comparative Dual-Clock vs Single-Clock equity curves, and stress-test diagnostics.
 - **Automated Spanish Tax Engine (AEAT / IRPF)**: Built-in FIFO lot tracking, official daily ECB EUR/USD exchange rates, 2-month wash sale rule detection (Art. 33.5.f LIRPF), 4-year loss carryforward, and direct Renta WEB Box 0326–0335 CSV export.
 
 ---
@@ -108,8 +132,8 @@ Navigate to:
 
 All exhaustive architectural, operational, and regulatory documentation is centralized in [`docs/`](docs/):
 
-- **[MANUAL_DE_USO.md](docs/MANUAL_DE_USO.md)**: Manual oficial exhaustivo de la plataforma web/móvil (Inicio, Cartera, ETFs, Análisis, Sistema y Configuración), rutina diaria de las 21:55 CET, operativa en Euros en Tradegate y auditoría fiscal.
-- **[REQUISITOS_Y_TESTS_FIABILIDAD.md](docs/REQUISITOS_Y_TESTS_FIABILIDAD.md)**: Especificación formal de los 12 requisitos de fiabilidad operativa y UX (hot-swapping de motores, botón de pánico, persistencia atómica, cortafuegos de drawdown -8%, modo copiloto y resiliencia), verificados por 71 tests automatizados.
-- **[OPERATIONAL_FAQ_AND_DECISIONS.md](docs/OPERATIONAL_FAQ_AND_DECISIONS.md)**: Registro histórico y vivo de decisiones cuantitativas, operativa en Tradegate en EUR con órdenes Limit, selección de ETFs UCITS (`SPYL`, `EQQQ`, `4GLD`, etc.) y descarte de productos apalancados x3.
+- **[MANUAL_DE_USO.md](docs/MANUAL_DE_USO.md)**: Manual oficial exhaustivo de la plataforma web/móvil (Inicio, Cartera, ETFs, Análisis, Sistema y Configuración), arquitectura de Doble Contador (`15:55 NY` + Centinela `15m`), operativa en Euros en Tradegate y auditoría fiscal.
+- **[REQUISITOS_Y_TESTS_FIABILIDAD.md](docs/REQUISITOS_Y_TESTS_FIABILIDAD.md)**: Especificación formal de los 13 requisitos de fiabilidad operativa y UX (hot-swapping de motores, botón de pánico, persistencia atómica, cortafuegos de dos niveles, modo copiloto y Centinela Intradía de Doble Contador), verificados por la suite de tests automatizados.
+- **[OPERATIONAL_FAQ_AND_DECISIONS.md](docs/OPERATIONAL_FAQ_AND_DECISIONS.md)**: Registro histórico y vivo de decisiones cuantitativas, estudio empírico 2007–2026 del Doble Contador, operativa en Tradegate en EUR con órdenes Limit y selección de ETFs UCITS (`SPYL`, `EQQQ`, `4GLD`, `BTCE`, etc.).
 - **[AUDIT_AND_PROPOSALS.md](docs/AUDIT_AND_PROPOSALS.md)**: Auditoría cuantitativa independiente 2007–2026, pruebas de ablación (*leave-one-out*), evaluación empírica de candidatos M6–M9 y dictamen de robustez.
 - **[ROADMAP_AND_HANDOVER.md](docs/ROADMAP_AND_HANDOVER.md)**: Manual de traspaso técnico, fórmulas matemáticas, gestión de liquidez y protocolo de paso a dinero real.

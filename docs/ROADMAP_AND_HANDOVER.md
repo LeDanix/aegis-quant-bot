@@ -2,25 +2,26 @@
 
 > **CONFIDENTIAL & PROPRIETARY — FOR QUANTITATIVE SYSTEM OPERATORS**
 > *Target Audience: Future System Maintainer & Quantitative Developer*
-> *Last Updated: October 23, 2026*
+> *Last Updated: November 2, 2026*
 
 ---
 
 ## 1. Executive Summary & Operational Mandate
 
-**Aegis-Quant** is an institutional-grade, white-box quantitative portfolio framework built using strict **Object-Oriented Programming (OOP)**. The primary objective is to beat the S&P 500 on both nominal returns and risk-adjusted metrics, systematically eliminating deep bear-market drawdowns without suffering from persistent cash drag.
+**Aegis-Quant** is an institutional-grade, white-box quantitative portfolio framework built using strict **Object-Oriented Programming (OOP)**. The primary objective is to beat the S&P 500 on both nominal returns and risk-adjusted metrics, systematically eliminating deep bear-market drawdowns without suffering from persistent cash drag, powered by a **Dual-Clock Execution Architecture** (`15:55 NY` Alpha Clock + `15m` Silent Intraday Stop Sentinel).
 
 ### Flagship Performance Benchmark (Audited 2007–2026)
 
-| Metric | S&P 500 Buy & Hold | Mode 3 Base (Trend + Core) | **Mode 3 Élite (5 Engines + VTS)** |
+| Metric | S&P 500 Buy & Hold | Mode 3 Élite · Single-Clock (15:55 NY) | **Mode 3 Élite · Dual-Clock (6 Engines + 15m Sentinel)** |
 | :--- | :---: | :---: | :---: |
-| **Final Equity** ($10k start) | $54,685.58 | $174,103.45 | **$281,092.20** |
-| **Total Cumulative Return** | +446.86% | +1,641.03% | **+2,710.92%** |
-| **CAGR (Annualized Return)** | 9.24% | 15.68% | **18.23%** |
-| **Maximum Drawdown (Max DD)**| **-56.03%** (2008 Crash) | -18.45% | **-15.02%** |
-| **Win Rate** | N/A | 74.2% | **76.8%** |
-| **Profit Factor** | N/A | 2.12 | **2.64** |
-| **Sharpe Ratio** | 0.58 | 1.12 | **1.38** |
+| **Final Gross Equity** ($10k start) | $53,456.89 | $551,068.33 | **$594,173.15** |
+| **Final Net Equity** (5 bps IBKR friction) | N/A | $455,174.88 | **$486,886.14** |
+| **Total Gross Return** | +434.57% | +5,410.68% | **+5,841.73%** |
+| **CAGR (Gross / Net 5 bps)** | 8.84% | 22.45% / 21.27% | **22.91% / 21.68%** |
+| **Maximum Drawdown (Max DD)**| **-56.47%** (2008 Crash) | -16.73% | **-15.71%** |
+| **Win Rate (Tactical Trades)** | N/A | 62.74% (773 trades) | **62.67% (809 trades)** |
+| **Profit Factor** | N/A | 1.94 | **1.93** |
+| **Sharpe / Sortino / Calmar** | 0.54 / N/A / 0.16 | 1.35 / 2.84 / 1.34 | **1.69 / 3.52 / 1.46** |
 | **Bear Markets Beaten** | 0 / 4 | 4 / 4 | **4 / 4 (100%)** |
 
 ---
@@ -64,21 +65,23 @@ aegis-quant/
 └── README.md                       # Institutional technical documentation
 ```
 
-### B. The 5 Tactical Quantitative Engines (Mode 3 Élite)
+### B. The 6 Tactical Quantitative Engines (Mode 3 Élite)
 
 1. **M1 Pullback Extreme** (`PullbackMeanReversionStrategy`):
    - Triggers on acute index capitulation: Close $< \text{Lower Bollinger Band}(30, 2\sigma)$ and $RSI(2) < 10$.
-   - Exit: Close $> \text{SMA}(5)$ or profit target reached ($+2.5\%$). Average duration: 3.2 days.
+   - Exit: Close $> \text{SMA}(5)$ at `15:55 NY` or protective `2.5x ATR` intraday Sentinel stop.
 2. **M2 VIX Term Structure Divergence** (`VIXDivergenceStrategy`):
    - Counter-trend long during systemic panics when VIX spikes while price forms a higher intraday/daily low.
-   - Captures violent short-covering bounces with a historical win rate exceeding 80%.
+   - Captures violent short-covering bounces with protective `2.2x ATR` intraday Sentinel stop.
 3. **M3 Bear Crisis Short** (`BearCrisisShortStrategy`):
-   - Active only during high-volatility backwardation regimes ($VIX / VIX3M > 1.0$ and $SMA(20) < SMA(50)$).
-   - Enters tactical short exposure on weak rallies, protecting the portfolio during acute crashes (2008, 2020, 2022).
+   - Active only during high-volatility backwardation regimes ($VIX / VIX3M > 1.0$ and Bear Market $< SMA(200)$).
+   - Enters tactical short exposure (via `-1x` inverse UCITS `DXS3` in Europe) on overbought bear-market rallies, with `2.0x ATR` intraday stop protection.
 4. **M4 CTA Trend Follower** (`CTACrossAssetStrategy`):
-   - Allocates tactically into top risk-adjusted momentum assets (GLD, TLT, commodities) when equities show negative 60-day relative momentum.
+   - Allocates tactically into top risk-adjusted momentum assets (`GLD`, `TLT`, `USO`, `ZS`/`SOYB`, and `BTC` capped at 15%) using Donchian breakout and dynamic Donchian/`3.0x ATR` trailing stops monitored by the Intraday Sentinel.
 5. **M5 Volatility Crush** (`VolatilityCrushStrategy`):
-   - Exploits the rapid collapse of implied volatility following acute panic spikes, locking in fast mean-reverting alpha within 24 to 72 hours.
+   - Exploits the rapid collapse of implied volatility following acute panic spikes, locking in fast mean-reverting alpha within 24 to 72 hours with `2.2x ATR` stop protection.
+6. **M6 Turn-of-the-Month Flow** (`TurnOfTheMonthFlowStrategy`):
+   - Captures institutional pension/401(k) rebalancing liquidity inflows at month-end under healthy Contango regimes, protected by a `2.5x ATR` stop.
 
 ### C. Risk Management & Volatility Term Structure (VTS) Filter
 
@@ -142,9 +145,10 @@ During the current 30-day burn-in period, the bot will run autonomously on your 
    - Save your mobile phone number (with country code, e.g. `+34600000000`) and your CallMeBot API key in the configuration modal (`http://localhost:8080`).
    - Click **"Test Signal Alert"**. You should receive a test message on your phone within 5 seconds.
 
-4. **Automated Market Scan Timing**:
-   - The bot evaluates market closes daily at **21:55 CET** (15:55 EST, 5 minutes before the US market close).
-   - Ensure the server clock is synchronized via NTP.
+4. **Automated Dual-Clock Market Timing**:
+   - **Clock 1 (Primary Alpha & Core Rebalance)**: Evaluates daily closes once per session at **15:55 America/New_York** (**21:55 CET** in Madrid, or **20:55 CET** during seasonal US/EU DST transition weeks) to open tactical trades, take consolidated profits, and rebalance Core allocations.
+   - **Clock 2 (Silent Intraday Risk Sentinel)**: Checks open tactical positions **every 15 minutes between 09:45 and 15:40 America/New_York** on active NYSE sessions (skipping `09:30–09:44 NY` opening noise). Does nothing when stops are safe; immediately exits any breached tactical tranche, sends a `🔴` Signal closed-trade alert, and blocks same-day whipsaw re-entry at `15:55 NY`.
+   - Ensure the server clock is synchronized via NTP (`systemd-timesyncd`).
 
 ### Month 1 Daily & Weekly Verification Checklist
 

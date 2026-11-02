@@ -72,15 +72,18 @@ class SchermanPullbackStrategy(BaseStrategy):
         stop_dist_pct = max(1.2, ((b.close - stop_price) / b.close) * 100.0)
         return stop_price, stop_dist_pct
 
-    def _check_exit(self, b: EnrichedBar, days: int, stop_price: float) -> tuple[bool, float, str]:
+    def _check_exit(
+        self, b: EnrichedBar, days: int, stop_price: float, intraday_stops: bool = True
+    ) -> tuple[bool, float, str]:
         """
         Checks whether the open position should be closed today.
 
         Returns:
             (exit_flag, exit_price, exit_reason)
         """
-        if b.low <= stop_price:
-            exit_price = stop_price if b.open > stop_price else b.open
+        low_ref = b.low if intraday_stops else b.close
+        if low_ref <= stop_price:
+            exit_price = (stop_price if b.open > stop_price else b.open) if intraday_stops else b.close
             return True, exit_price, "Stop Loss ATR (2.5x)"
 
         if b.close > b.sma5:
@@ -103,6 +106,7 @@ class SchermanPullbackStrategy(BaseStrategy):
         series: list[EnrichedBar],
         start_date: str = "2007-01-01",
         include_open: bool = False,
+        intraday_stops: bool = True,
     ) -> list[ClosedTrade]:
         """Executes a chronological historical simulation of Motor 1."""
         trades: list[ClosedTrade] = []
@@ -136,7 +140,9 @@ class SchermanPullbackStrategy(BaseStrategy):
                 if b.low < min_low:
                     min_low = b.low
 
-                exit_flag, exit_price, exit_reason = self._check_exit(b, days, stop_price)
+                exit_flag, exit_price, exit_reason = self._check_exit(
+                    b, days, stop_price, intraday_stops=intraday_stops
+                )
                 if exit_flag:
                     raw_ret = ((exit_price - entry_bar.close) / entry_bar.close) * 100.0
                     mae = ((min_low - entry_bar.close) / entry_bar.close) * 100.0
@@ -158,6 +164,7 @@ class SchermanPullbackStrategy(BaseStrategy):
                             entry_reason=entry_reason,
                             exit_reason=exit_reason,
                             meta_confidence=meta_conf,
+                            stop_price=round(stop_price, 2),
                         )
                     )
                     in_pos = False
@@ -173,6 +180,7 @@ class SchermanPullbackStrategy(BaseStrategy):
                     stop_distance_pct=stop_dist_pct,
                     entry_reason=entry_reason,
                     meta_confidence=meta_conf,
+                    stop_price=stop_price,
                 )
             )
 

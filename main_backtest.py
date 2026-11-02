@@ -10,6 +10,8 @@ Compara:
 
 import json
 import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from aegis_quant.data.market_repository import MarketDataRepository
 from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
@@ -27,6 +29,11 @@ def run_aegis_backtest() -> dict:
     print("=" * 88)
 
     repo = MarketDataRepository(data_dir=data_dir)
+    try:
+        today_ny_str = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        repo.refresh_universe_live(completed_before=today_ny_str)
+    except Exception:
+        pass
     raw_universe = repo.load_universe(force_refresh=False, verbose=True)
 
     feature_engine = QuantFeatureEngine(
@@ -80,7 +87,7 @@ def run_aegis_backtest() -> dict:
 
     mode_3_elite = engine.simulate_mode(
         mode_id="MODO_3_ELITE",
-        mode_name="Modo 3 Elite (6 Motores + Dual-Momentum + VolTarget + VIX/VIX3M + TOTM)",
+        mode_name="Modo 3 Elite · Doble Contador (15:55 NY + Centinela Intradia Stops)",
         base_risk_pct=2.5,
         max_tactical_weight=0.55,
         max_slots=3,
@@ -89,11 +96,75 @@ def run_aegis_backtest() -> dict:
         core_type="ELITE_PYRAMID",
         overlay_scale=1.0,
         include_motor6=True,
+        intraday_stops=True,
     )
+
+    mode_3_single_clock = engine.simulate_mode(
+        mode_id="MODO_3_SINGLE_CLOCK",
+        mode_name="Modo 3 Elite · Reloj Unico 15:55 NY (Sin Centinela Intradia)",
+        base_risk_pct=2.5,
+        max_tactical_weight=0.55,
+        max_slots=3,
+        use_meta_confidence=True,
+        include_motor5=True,
+        core_type="ELITE_PYRAMID",
+        overlay_scale=1.0,
+        include_motor6=True,
+        intraday_stops=False,
+    )
+
+    single_by_date = {pt["date"]: pt for pt in mode_3_single_clock["monthly_curve"]}
+    for pt in mode_3_elite["monthly_curve"]:
+        sc = single_by_date.get(pt["date"])
+        if sc:
+            pt["single_clock_eq"] = sc["bot_eq"]
+            pt["single_clock_dd"] = sc["bot_dd"]
 
     live_scan = engine.scan_live_market()
     robustness = RobustnessAnalyzer(engine).generate_full_report(mode_3_elite)
+    robustness_single = RobustnessAnalyzer(engine).generate_full_report(mode_3_single_clock)
     tax_analysis = compute_backtest_tax_waterfall(mode_3_elite)
+
+    dual_net = next(
+        (x for x in robustness["friction_test"] if "Realista" in x["scenario"]),
+        robustness["friction_test"][1],
+    )
+    single_net = next(
+        (x for x in robustness_single["friction_test"] if "Realista" in x["scenario"]),
+        robustness_single["friction_test"][1],
+    )
+
+    dual_clock_study = {
+        "architecture": "DUAL_CLOCK_HYBRID",
+        "alpha_clock_ny": "15:55 America/New_York",
+        "sentinel_clock_ny": "Cada 15 min (09:45–15:40 America/New_York)",
+        "dual_clock_gross": {
+            "final_equity": mode_3_elite["final_equity"],
+            "cagr_pct": mode_3_elite["cagr_pct"],
+            "max_dd_pct": mode_3_elite["max_dd_pct"],
+            "sharpe": mode_3_elite["sharpe"],
+            "calmar": mode_3_elite["calmar"],
+            "total_trades": mode_3_elite["total_trades"],
+            "win_rate": mode_3_elite["win_rate"],
+        },
+        "dual_clock_net_realistic": {
+            "final_equity": dual_net["final_equity"],
+            "cagr_pct": dual_net["cagr_pct"],
+        },
+        "single_clock_gross": {
+            "final_equity": mode_3_single_clock["final_equity"],
+            "cagr_pct": mode_3_single_clock["cagr_pct"],
+            "max_dd_pct": mode_3_single_clock["max_dd_pct"],
+            "sharpe": mode_3_single_clock["sharpe"],
+            "calmar": mode_3_single_clock["calmar"],
+            "total_trades": mode_3_single_clock["total_trades"],
+            "win_rate": mode_3_single_clock["win_rate"],
+        },
+        "single_clock_net_realistic": {
+            "final_equity": single_net["final_equity"],
+            "cagr_pct": single_net["cagr_pct"],
+        },
+    }
 
     summary_payload = {
         "generated_at": live_scan["as_of_date"],
@@ -110,7 +181,9 @@ def run_aegis_backtest() -> dict:
             "MODO_2_SCHERMAN": mode_2,
             "MODO_3_BASE": mode_3_base,
             "MODO_3_ELITE": mode_3_elite,
+            "MODO_3_SINGLE_CLOCK": mode_3_single_clock,
         },
+        "dual_clock_study": dual_clock_study,
         "robustness": robustness,
         "live_scan": live_scan,
         "tax_analysis": tax_analysis,

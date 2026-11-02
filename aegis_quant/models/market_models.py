@@ -82,6 +82,7 @@ class ClosedTrade:
     position_weight: float = 0.0
     portfolio_ret_pct: float = 0.0
     portfolio_mae_pct: float = 0.0
+    stop_price: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -97,6 +98,7 @@ class ClosedTrade:
             "raw_ret_pct": self.raw_ret_pct,
             "mae_pct": self.mae_pct,
             "stop_distance_pct": self.stop_distance_pct,
+            "stop_price": self.stop_price,
             "win": self.win,
             "entry_reason": self.entry_reason,
             "exit_reason": self.exit_reason,
