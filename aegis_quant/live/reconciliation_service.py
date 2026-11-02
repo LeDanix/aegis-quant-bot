@@ -1,7 +1,7 @@
 """Servicio de Conciliación de Estado de Cartera (State Reconciliation Service).
 
 Garantiza la verdad absoluta entre lo que el bot cree tener (state.json local)
-y lo que el bróker realmente custodia en cuenta (Interactive Brokers / Alpaca).
+y lo que el bróker realmente custodia en cuenta (Interactive Brokers).
 Resuelve discrepancias por órdenes rechazadas, desincronizaciones de red o ejecuciones manuales.
 """
 

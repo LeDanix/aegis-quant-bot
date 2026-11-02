@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 from aegis_quant.data.market_repository import MarketDataRepository
 from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
 from aegis_quant.live.broker_adapter import (
-    AlpacaPaperBrokerAdapter,
     BaseBrokerAdapter,
     LocalPaperBrokerAdapter,
 )
@@ -514,15 +513,13 @@ class LiveBotController:
         return pulse
 
     def _get_broker(self) -> BaseBrokerAdapter:
-        """Instancia el adaptador de bróker configurado (Local Paper, Alpaca o Interactive Brokers)."""
+        """Instancia el adaptador de bróker configurado (Simulador Paper Local o Interactive Brokers)."""
         cfg = self.store.get_config()
         provider = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
         if provider == "IBKR_PAPER":
             return IBKRBrokerAdapter(self.store, self.latest_prices, mode="PAPER")
         if provider == "IBKR_LIVE":
             return IBKRBrokerAdapter(self.store, self.latest_prices, mode="LIVE_REAL")
-        if provider in ("ALPACA_PAPER", "ALPACA_LIVE"):
-            return AlpacaPaperBrokerAdapter(self.store, self.latest_prices)
         return LocalPaperBrokerAdapter(self.store, self.latest_prices)
 
     # -------------------------------------------------------------------------

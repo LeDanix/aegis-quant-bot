@@ -14,8 +14,6 @@ from datetime import datetime
 from typing import Any
 
 SENSITIVE_CONFIG_FIELDS: tuple[str, ...] = (
-    "alpaca_api_key",
-    "alpaca_secret_key",
     "mobile_phone",
     "signal_apikey",
     "signal_recipient_phone",
@@ -179,7 +177,7 @@ class BotConfigStore:
             "execution_mode": "AUTO_100",
             # Estado del demonio: True = Bot encendido vigilando horario | False = Bot parado
             "bot_running": True,
-            # Proveedor de bróker: "LOCAL_PAPER" | "ALPACA_PAPER" | "IBKR_PAPER" | "IBKR_LIVE" | "ALPACA_LIVE"
+            # Proveedor de bróker: "LOCAL_PAPER" | "IBKR_PAPER" | "IBKR_LIVE"
             "broker_provider": "LOCAL_PAPER",
             # Parámetros de capital y riesgo editables en caliente desde la web
             "allocated_capital_usd": 10000.0,
@@ -205,10 +203,6 @@ class BotConfigStore:
                 "M5_VOL_CRUSH": True,
                 "M6_TOTM": True,
             },
-            # Credenciales Alpaca Paper Trading (https://app.alpaca.markets)
-            "alpaca_api_key": "",
-            "alpaca_secret_key": "",
-            "alpaca_endpoint": "https://paper-api.alpaca.markets",
             # Parámetros locales de IB Gateway (credenciales aisladas en deploy/ib-gateway/.env.ibgateway)
             "ibkr_host": "127.0.0.1",
             "ibkr_paper_port": 4002,
@@ -267,6 +261,11 @@ class BotConfigStore:
             with open(self.config_path, encoding="utf-8") as f:
                 cfg = json.load(f)
             defaults = self._default_config()
+            for k in list(cfg.keys()):
+                if k.startswith("alpaca_"):
+                    cfg.pop(k, None)
+            if str(cfg.get("broker_provider", "")).upper() in ("ALPACA_PAPER", "ALPACA_LIVE"):
+                cfg["broker_provider"] = "LOCAL_PAPER"
             for k, v in defaults.items():
                 if k not in cfg:
                     cfg[k] = v
@@ -295,9 +294,14 @@ class BotConfigStore:
                     continue
                 else:
                     cfg[k] = v
+            for k in list(cfg.keys()):
+                if k.startswith("alpaca_"):
+                    cfg.pop(k, None)
+            if str(cfg.get("broker_provider", "")).upper() in ("ALPACA_PAPER", "ALPACA_LIVE"):
+                cfg["broker_provider"] = "LOCAL_PAPER"
             if "broker_provider" in updates and "environment" not in updates:
                 prov = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
-                cfg["environment"] = "LIVE_REAL" if prov in ("IBKR_LIVE", "ALPACA_LIVE") else "PAPER"
+                cfg["environment"] = "LIVE_REAL" if prov == "IBKR_LIVE" else "PAPER"
             cfg["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             atomic_write_json(self.config_path, cfg)
 

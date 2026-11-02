@@ -6,7 +6,7 @@ Verifica:
 2. Protección contra sobrescritura accidental al guardar desde la UI Web cuando se reenvían máscaras ``••••``.
 3. Actualización legítima cuando se introduce una clave nueva o se vacía explícitamente (``""``).
 4. Bloqueo del candado ``secret_guard`` ante archivos prohibidos (``bot_live_config.json``, ``.env``, ``ibc.ini``),
-   plantillas JSON rellenas, patrones de tokens (GitHub, Alpaca, Telegram, teléfonos reales) y secretos vivos.
+   plantillas JSON rellenas, patrones de tokens (GitHub, Telegram, teléfonos reales) y secretos vivos.
 """
 
 import json
@@ -55,16 +55,16 @@ class TestSecurityMaskingAndGuard(unittest.TestCase):
         """get_full_status y get_public_config jamás exponen secretos en claro, pero get_config sigue operativo."""
         raw_phone = "+346" + "55443322"
         raw_sig_key = "99" + "8877"
-        raw_alpaca_key = "PK" + "Z" * 18
-        raw_alpaca_sec = "SEC_" + "Y" * 24
+        raw_tg_token = "123456789:AA" + "B" * 33
+        raw_tg_chat = "987654321"
 
         self.store.update_config(
             {
                 "mobile_phone": raw_phone,
                 "signal_recipient_phone": raw_phone,
                 "signal_apikey": raw_sig_key,
-                "alpaca_api_key": raw_alpaca_key,
-                "alpaca_secret_key": raw_alpaca_sec,
+                "telegram_bot_token": raw_tg_token,
+                "telegram_chat_id": raw_tg_chat,
                 "ibkr_tws_password": "SuperSecretIBKRPassword",
             }
         )
@@ -73,16 +73,16 @@ class TestSecurityMaskingAndGuard(unittest.TestCase):
         internal_cfg = self.store.get_config()
         self.assertEqual(internal_cfg["mobile_phone"], raw_phone)
         self.assertEqual(internal_cfg["signal_apikey"], raw_sig_key)
-        self.assertEqual(internal_cfg["alpaca_api_key"], raw_alpaca_key)
-        self.assertEqual(internal_cfg["alpaca_secret_key"], raw_alpaca_sec)
+        self.assertEqual(internal_cfg["telegram_bot_token"], raw_tg_token)
+        self.assertEqual(internal_cfg["telegram_chat_id"], raw_tg_chat)
 
         # Público y Controlador Web: 100% enmascarado
         pub_cfg = self.store.get_public_config()
         self.assertEqual(pub_cfg["mobile_phone"], "••••••••3322")
         self.assertEqual(pub_cfg["signal_recipient_phone"], "••••••••3322")
         self.assertEqual(pub_cfg["signal_apikey"], "••••••77")
-        self.assertEqual(pub_cfg["alpaca_api_key"], "••••••••ZZZZ")
-        self.assertEqual(pub_cfg["alpaca_secret_key"], "••••••••YYYY")
+        self.assertEqual(pub_cfg["telegram_bot_token"], "••••••••BBBB")
+        self.assertEqual(pub_cfg["telegram_chat_id"], "••••••••4321")
         self.assertEqual(pub_cfg["ibkr_tws_password"], "••••••••word")
 
         mock_summary = {
@@ -96,8 +96,8 @@ class TestSecurityMaskingAndGuard(unittest.TestCase):
         status_json = json.dumps(status)
         self.assertNotIn(raw_phone, status_json)
         self.assertNotIn(raw_sig_key, status_json)
-        self.assertNotIn(raw_alpaca_key, status_json)
-        self.assertNotIn(raw_alpaca_sec, status_json)
+        self.assertNotIn(raw_tg_token, status_json)
+        self.assertNotIn(raw_tg_chat, status_json)
 
     def test_update_config_ignores_masked_echo_from_ui_and_allows_real_updates(self):
         """Guardar parámetros en la Web reenviando '••••' NO machaca las claves reales en disco."""
@@ -158,7 +158,7 @@ class TestSecurityMaskingAndGuard(unittest.TestCase):
         # 2. Plantilla JSON limpia (permitida) vs plantilla JSON con clave rellena (bloqueada)
         clean_example = os.path.join(self.tmpdir, "bot_live_config.example.json")
         with open(clean_example, "w", encoding="utf-8") as f:
-            json.dump({"signal_apikey": "", "mobile_phone": "", "alpaca_api_key": ""}, f)
+            json.dump({"signal_apikey": "", "mobile_phone": "", "telegram_bot_token": ""}, f)
         self.assertEqual(scan_paths_for_secrets([clean_example], repo_root=self.tmpdir), [])
 
         dirty_example = os.path.join(self.tmpdir, "dirty.example.json")
@@ -167,13 +167,13 @@ class TestSecurityMaskingAndGuard(unittest.TestCase):
         v_dirty = scan_paths_for_secrets([dirty_example], repo_root=self.tmpdir)
         self.assertTrue(any("signal_apikey" in msg for msg in v_dirty))
 
-        # 3. Bloqueo de patrones (GitHub PAT, Alpaca Key, teléfono móvil real)
+        # 3. Bloqueo de patrones (GitHub PAT, Token de Telegram, teléfono móvil real)
         leaked_doc = os.path.join(self.tmpdir, "notes.md")
         fake_pat = "ghp_" + ("A" * 36)
-        fake_alpaca = "PK" + ("9" * 20)
+        fake_tg = "123456789:AA" + ("C" * 33)
         fake_phone = "+346" + "11223344"
         with open(leaked_doc, "w", encoding="utf-8") as f:
-            f.write(f"Token={fake_pat}\nAlpaca={fake_alpaca}\nTel={fake_phone}\n")
+            f.write(f"Token={fake_pat}\nTelegram={fake_tg}\nTel={fake_phone}\n")
         v_patterns = scan_paths_for_secrets([leaked_doc], repo_root=self.tmpdir)
         self.assertEqual(len(v_patterns), 3)
 

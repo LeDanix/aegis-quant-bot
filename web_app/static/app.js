@@ -4665,8 +4665,6 @@ function formatBrokerProviderLabel(provider) {
   const p = String(provider || 'LOCAL_PAPER').toUpperCase();
   if (p === 'IBKR_PAPER') return 'IBKR Paper (UCITS)';
   if (p === 'IBKR_LIVE') return 'IBKR Real (UCITS)';
-  if (p === 'ALPACA_PAPER') return 'Alpaca Paper';
-  if (p === 'ALPACA_LIVE') return 'Alpaca Real';
   return 'Paper Local';
 }
 
@@ -4674,11 +4672,8 @@ function syncBrokerConfigPanels() {
   const sel = document.getElementById('cfg-broker-provider');
   const prov = String(sel?.value || 'LOCAL_PAPER').toUpperCase();
   const ibkrPanel = document.getElementById('panel-ibkr-config');
-  const alpacaPanel = document.getElementById('panel-alpaca-config');
   const isIbkr = prov === 'IBKR_PAPER' || prov === 'IBKR_LIVE';
-  const isAlpaca = prov === 'ALPACA_PAPER' || prov === 'ALPACA_LIVE';
   if (ibkrPanel) ibkrPanel.classList.toggle('hidden', !isIbkr);
-  if (alpacaPanel) alpacaPanel.classList.toggle('hidden', !isAlpaca);
 }
 
 function renderLiveControlCenter(data, populateForm = false) {
@@ -4686,7 +4681,7 @@ function renderLiveControlCenter(data, populateForm = false) {
     const resetPanel = document.getElementById('panel-reset-paper');
     if (resetPanel) {
       const prov = String(data.config.broker_provider || 'LOCAL_PAPER').toUpperCase();
-      const isPaper = prov === 'LOCAL_PAPER' || prov === 'ALPACA_PAPER' || prov === 'IBKR_PAPER';
+      const isPaper = prov === 'LOCAL_PAPER' || prov === 'IBKR_PAPER';
       resetPanel.style.display = isPaper ? 'flex' : 'none';
     }
   }
@@ -5032,9 +5027,6 @@ function renderLiveControlCenter(data, populateForm = false) {
     updateEngineStateLabels();
 
     setVal('cfg-broker-provider', cfg.broker_provider || 'LOCAL_PAPER');
-    setVal('cfg-alpaca-endpoint', cfg.alpaca_endpoint || 'https://paper-api.alpaca.markets');
-    setVal('cfg-alpaca-key', cfg.alpaca_api_key || '');
-    setVal('cfg-alpaca-secret', cfg.alpaca_secret_key || '');
     setVal('cfg-ibkr-host', cfg.ibkr_host || '127.0.0.1');
     setVal('cfg-ibkr-paper-port', cfg.ibkr_paper_port || 4002);
     setVal('cfg-ibkr-live-port', cfg.ibkr_live_port || 4001);
@@ -5104,9 +5096,6 @@ async function saveLiveConfigFromUI(fromModal = false) {
       M5_VOL_CRUSH: getChk('chk-m5'),
       M6_TOTM: getChk('chk-m6'),
     },
-    alpaca_endpoint: getVal('cfg-alpaca-endpoint'),
-    alpaca_api_key: getVal('cfg-alpaca-key'),
-    alpaca_secret_key: getVal('cfg-alpaca-secret'),
     ibkr_host: getVal('cfg-ibkr-host') || '127.0.0.1',
     ibkr_paper_port: getNum('cfg-ibkr-paper-port') || 4002,
     ibkr_live_port: getNum('cfg-ibkr-live-port') || 4001,

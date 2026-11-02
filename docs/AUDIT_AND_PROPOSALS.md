@@ -364,7 +364,7 @@ flowchart TD
     ALERT --> TEL["Llamada de Voz / SMS / Push al Operador"]
 
     subgraph Monitorización Interna
-        SUB --> CB["Circuit Breakers de API (Yahoo, Alpaca, IBKR)"]
+        SUB --> CB["Circuit Breakers de API (Yahoo, IBKR Gateway)"]
         CB -->|3 fallos consecutivos| FALLBACK["Fallback a Fuente Secundaria / Modo Seguro"]
     end
 ```
@@ -510,7 +510,7 @@ Texto Numérico / Monospace #E2E8F0 (JetBrains Mono)                #1E293B (Jet
    - En la fila superior de monitoreo, cada activo (`SPY`, `QQQ`, `VIX`, `VIX3M`, `GLD`, `TLT`) muestra un micrográfico de línea vectorial SVG que resume la trayectoria de las últimas 5 sesiones y su distancia porcentual a la media móvil de 200 días.
 3. **Indicador de Latencia de Bróker en Vivo:**
    - Un punto de estado con micro-pulsación que indica en tiempo real:
-     - Verde: Conexión con IBKR Gateway / Alpaca activa ($< 120\text{ ms}$).
+     - Verde: Conexión con IBKR Gateway activa ($< 120\text{ ms}$).
      - Ámbar: Latencia elevada ($> 500\text{ ms}$).
      - Rojo: Desconexión de socket o sesión expirada.
 

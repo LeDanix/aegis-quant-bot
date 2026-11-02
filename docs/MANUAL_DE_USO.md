@@ -41,7 +41,7 @@ Aegis-Quant es un sistema de inversión sistemática 100% autónomo que opera me
 La pantalla de **Inicio** ofrece una visión ejecutiva inmediata del estado del sistema:
 
 ### A. Barra Superior de Estado
-- **Indicador de Conexión:** Muestra si el bot está activo (verde) o pausado (ámbar), el modo de ejecución (`Automático 100%` o `Copiloto`) y el bróker conectado (`Paper Local`, `Alpaca Paper` o `Bróker Real`).
+- **Indicador de Conexión:** Muestra si el bot está activo (verde) o pausado (ámbar), el modo de ejecución (`Automático 100%` o `Copiloto`) y el bróker conectado (`Paper Local`, `IBKR Paper` o `IBKR Real`).
 - **Indicadores de los Dos Relojes y Sesión (`Reloj Alfa` + `Centinela Stops 15m` + `DST`):** Muestra la hora exacta del Reloj 1 (`15:55 NY`), el estado en vivo del **Reloj 2 Centinela Intradía** (`#pt-sentinel-badge`: armado fuera de ventana o en verde indicando cuántos stops vigila cada 15 min entre `09:45–15:40 NY`), y el semáforo de sesión abierta/cerrada en Wall Street junto al desfase horario DST.
 - **Botón "Actualizar Datos":** Realiza una lectura segura y en tiempo real de las cotizaciones y saldos sin emitir órdenes jamás.
 - **Botón "Pausar / Reanudar Bot":** Detiene la ejecución automática de ambos relojes.
@@ -151,7 +151,7 @@ Permite activar o desactivar individualmente cualquiera de los 6 motores.
 ## 7. Panel Superior de Configuración
 
 Accesible desde el botón **"Configuración"** en la barra superior:
-1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Interactive Brokers Paper (:4002 · UCITS EUR)`, `Interactive Brokers Real (:4001 · UCITS EUR)`, `Alpaca Paper API` o `Alpaca Live`. Las credenciales de IBKR residen exclusivamente en `deploy/ib-gateway/.env.ibgateway` (`chmod 600`), aisladas de la web y de Git.
+1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Interactive Brokers Paper (:4002 · UCITS EUR)` o `Interactive Brokers Real (:4001 · UCITS EUR)`. Las credenciales de IBKR residen exclusivamente en `deploy/ib-gateway/.env.ibgateway` (`chmod 600`), aisladas de la web y de Git.
 2. **Modo de Operación:**
    - `100% Automático`: El bot envía las órdenes al bróker automáticamente a las 21:55 CET.
    - `Modo Copiloto`: El bot genera la propuesta a las 21:55 CET, te envía una alerta por Signal y muestra un banner en la pantalla de Inicio para que apruebes las órdenes con un clic antes de enviarlas.
@@ -195,7 +195,7 @@ El algoritmo de generación de alfa de Aegis-Quant está matemáticamente calibr
 ### D. ¿Dónde se guardan las credenciales y cómo están blindadas frente a GitHub?
 
 Para no perder nunca de vista dónde residen las claves sin comprometer la seguridad:
-1. **Ubicación única local:** Todas las credenciales editables desde la web (`mobile_phone`, `signal_apikey`, `alpaca_api_key`, `alpaca_secret_key`) se guardan exclusivamente en `data/bot_live_config.json` con permisos restringidos `-rw-------` (`0600`), ignorado en `.gitignore` y excluido del índice de Git.
+1. **Ubicación única local:** Todas las credenciales editables desde la web (`mobile_phone`, `signal_apikey`) se guardan exclusivamente en `data/bot_live_config.json` con permisos restringidos `-rw-------` (`0600`), ignorado en `.gitignore` y excluido del índice de Git.
 2. **Enmascarado automático en la Web (`••••`):** Los endpoints `/api/live/status` y `/api/live/config` enmascaran cualquier clave sensible (mostrando solo los últimos 2–4 caracteres para confirmar que está cargada). Si guardas otros ajustes en la web sin tocar los campos `••••`, el servidor conserva intactas las claves reales en disco.
 3. **Candado Anti-Secretos en cada commit (`aegis_quant/live/secret_guard.py`):** Configurado en `.pre-commit-config.yaml`, inspecciona automáticamente cada `git commit` y aborta la operación si detecta archivos en vivo (`bot_live_config.json`, `.env`, `ibc*.ini`), plantillas JSON con claves rellenas, tokens de API/GitHub o cualquier valor secreto activo de tu configuración local.
 4. **Interactive Brokers (`IBKR`):** Las credenciales de acceso y 2FA (`IBKey`) nunca se escriben en `bot_live_config.json`; se autentican localmente en **IB Gateway** y el bot se conecta únicamente por socket interno (`127.0.0.1`).

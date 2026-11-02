@@ -1,15 +1,11 @@
 """
-Adaptadores Orientados a Objetos de Brókers para Paper Trading (aegis_quant/live/broker_adapter.py).
+Adaptadores Orientados a Objetos de Brókers para Paper Trading y Cuenta Real (aegis_quant/live/broker_adapter.py).
 Implementa el Patrón Strategy/Adapter:
   1. LocalPaperBrokerAdapter : Simulador Paper Trading instantáneo con precios reales y persistencia local.
-  2. AlpacaPaperBrokerAdapter: Conector REST nativo para Alpaca Markets Paper Trading (acciones fraccionadas, $0 comisión, mapeo ZS -> SOYB).
-  3. IBKRPaperBrokerAdapter  : Adaptador preparado para Interactive Brokers (IB Gateway) para futuro paso a real en Europa.
+  2. IBKRBrokerAdapter       : Conector oficial para Interactive Brokers (IB Gateway :4002 Paper / :4001 Real en UCITS EUR).
 """
 
-import json
 import time
-import urllib.error
-import urllib.request
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any
@@ -27,7 +23,7 @@ class BaseBrokerAdapter(ABC):
         self.latest_prices = latest_prices
 
     def map_symbol(self, internal_symbol: str, config: dict[str, Any]) -> str:
-        """Convierte 'ZS' (Futuro Soja) en 'SOYB' (ETF Teucrium Soybean en Alpaca) si está activo."""
+        """Convierte 'ZS' (Futuro Soja) en 'SOYB' (ETF de Soja) en el simulador local si está activo."""
         if internal_symbol == "ZS" and config.get("use_soyb_etf_for_zs", True):
             return "SOYB"
         return internal_symbol
@@ -497,211 +493,6 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
         msg = f"Cierre de emergencia ejecutado: {len(orders)} posiciones liquidadas a efectivo (${total_eq:,.2f} en caja)."
         self.store.append_log(msg, "WARN")
         return True, msg
-
-
-class AlpacaPaperBrokerAdapter(BaseBrokerAdapter):
-    """
-    Conector Oficial para Alpaca Markets Paper Trading API (v2).
-    Utiliza peticiones HTTPS con `APCA-API-KEY-ID` y `APCA-API-SECRET-KEY`.
-    Soporta órdenes fraccionadas (`notional` en USD) con $0 de comisión y convierte `ZS` -> `SOYB`.
-    """
-
-    def _headers(self, cfg: dict[str, Any]) -> dict[str, str]:
-        return {
-            "APCA-API-KEY-ID": cfg.get("alpaca_api_key", "").strip(),
-            "APCA-API-SECRET-KEY": cfg.get("alpaca_secret_key", "").strip(),
-            "Content-Type": "application/json",
-        }
-
-    def _base_url(self, cfg: dict[str, Any]) -> str:
-        return cfg.get("alpaca_endpoint", "https://paper-api.alpaca.markets").rstrip("/")
-
-    def test_connection(self) -> tuple[bool, str]:
-        cfg = self.store.get_config()
-        if not cfg.get("alpaca_api_key") or not cfg.get("alpaca_secret_key"):
-            return (
-                False,
-                "Faltan las claves de Alpaca Paper Trading. Pégalas en la sección 'Configuración de Bróker' o usa el Simulador Paper Local.",
-            )
-        req = urllib.request.Request(
-            f"{self._base_url(cfg)}/v2/account",
-            headers=self._headers(cfg),
-            method="GET",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                eq = float(data.get("equity", 0.0))
-                status = data.get("status", "UNKNOWN")
-                return True, f"Conectado a Alpaca Paper API (Estado: {status} | Equity en Alpaca: ${eq:,.2f})"
-        except urllib.error.HTTPError as e:
-            return False, f"Alpaca rechazó las credenciales (HTTP {e.code}). Verifica tu API Key y Secret Key."
-        except Exception as exc:
-            return False, f"Error de red al conectar con Alpaca: {exc}"
-
-    def get_portfolio_snapshot(self) -> dict[str, Any]:
-        cfg = self.store.get_config()
-        ok, _ = self.test_connection()
-        if not ok:
-            # Si aún no ha puesto sus claves de Alpaca, mostramos el estado local sin romper nada
-            return LocalPaperBrokerAdapter(self.store, self.latest_prices).get_portfolio_snapshot()
-
-        state = self.store.get_state()
-        try:
-            req_acc = urllib.request.Request(
-                f"{self._base_url(cfg)}/v2/account", headers=self._headers(cfg), method="GET"
-            )
-            req_pos = urllib.request.Request(
-                f"{self._base_url(cfg)}/v2/positions", headers=self._headers(cfg), method="GET"
-            )
-            with urllib.request.urlopen(req_acc, timeout=8) as r1, urllib.request.urlopen(req_pos, timeout=8) as r2:
-                acc_data = json.loads(r1.read().decode("utf-8"))
-                pos_data = json.loads(r2.read().decode("utf-8"))
-
-            total_eq = float(acc_data.get("equity", 10000.0))
-            cash = float(acc_data.get("cash", 10000.0))
-            init_cap = float(acc_data.get("last_equity", 10000.0))
-
-            positions = []
-            pos_val = 0.0
-            unrealized = 0.0
-            for p in pos_data:
-                mkt_val = float(p.get("market_value", 0.0))
-                upnl = float(p.get("unrealized_pl", 0.0))
-                pos_val += abs(mkt_val)
-                unrealized += upnl
-                positions.append(
-                    {
-                        "internal_symbol": "ZS" if p.get("symbol") == "SOYB" else p.get("symbol"),
-                        "broker_symbol": p.get("symbol"),
-                        "direction": "LONG" if float(p.get("qty", 0)) >= 0 else "SHORT",
-                        "motor": "ALPACA_LIVE",
-                        "reason": "Posición sincronizada desde Alpaca Paper API",
-                        "qty": abs(round(float(p.get("qty", 0.0)), 4)),
-                        "avg_entry_price": round(float(p.get("avg_entry_price", 0.0)), 2),
-                        "current_price": round(float(p.get("current_price", 0.0)), 2),
-                        "market_value_usd": round(abs(mkt_val), 2),
-                        "weight_pct": round((abs(mkt_val) / max(1.0, total_eq)) * 100.0, 1),
-                        "unrealized_pnl_usd": round(upnl, 2),
-                        "unrealized_pnl_pct": round(float(p.get("unrealized_plpc", 0.0)) * 100.0, 2),
-                        "opened_at": "Alpaca Paper",
-                    }
-                )
-
-            state["account"].update(
-                {
-                    "cash_usd": round(cash, 2),
-                    "positions_value_usd": round(pos_val, 2),
-                    "total_equity_usd": round(total_eq, 2),
-                    "unrealized_pnl_usd": round(unrealized, 2),
-                    "total_return_pct": round(((total_eq - init_cap) / max(1.0, init_cap)) * 100.0, 2),
-                }
-            )
-            state["positions"] = positions
-            self.store.save_state(state)
-        except Exception as exc:
-            self.store.append_log(f"Aviso al leer cartera de Alpaca: {exc}", "WARN")
-        return state
-
-    def execute_target_weights(
-        self,
-        target_weights: dict[str, dict[str, Any]],
-        reason_summary: str,
-        bypass_dd_guard_for_stop_exit: bool = False,
-    ) -> tuple[bool, list[dict[str, Any]], str]:
-        cfg = self.store.get_config()
-        ok, conn_msg = self.test_connection()
-        if not ok:
-            self.store.append_log(
-                f"Alpaca sin credenciales válidas ({conn_msg}). Ejecutando en Simulador Paper Local.", "WARN"
-            )
-            return LocalPaperBrokerAdapter(self.store, self.latest_prices).execute_target_weights(
-                target_weights,
-                reason_summary,
-                bypass_dd_guard_for_stop_exit=bypass_dd_guard_for_stop_exit,
-            )
-
-        # Enviar órdenes fraccionadas por valor nocional (USD) sobre el patrimonio total dinámico (Interés Compuesto)
-        state = self.get_portfolio_snapshot()
-        total_live_eq = float(state.get("account", {}).get("total_equity_usd", 0.0))
-        alloc_cap = total_live_eq if total_live_eq > 10.0 else float(cfg.get("allocated_capital_usd", 10000.0))
-        executed_orders = []
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        for int_sym, info in target_weights.items():
-            w = float(info.get("weight", 0.0))
-            if w <= 0.001:
-                continue
-            b_sym = self.map_symbol(int_sym, cfg)
-            notional_usd = round(alloc_cap * w, 2)
-            side = "buy" if info.get("direction", "LONG") == "LONG" else "sell"
-            motor = info.get("motor", "CORE_BULL")
-            client_oid = IdempotentOrderManager.generate_client_order_id(now_str[:10], motor, b_sym, side.upper())
-
-            order_payload = json.dumps(
-                {
-                    "symbol": b_sym,
-                    "notional": str(notional_usd),
-                    "side": side,
-                    "type": "market",
-                    "time_in_force": "day",
-                    "client_order_id": client_oid,
-                }
-            ).encode("utf-8")
-
-            req = urllib.request.Request(
-                f"{self._base_url(cfg)}/v2/orders",
-                data=order_payload,
-                headers=self._headers(cfg),
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=8) as resp:
-                    o_resp = json.loads(resp.read().decode("utf-8"))
-                    executed_orders.append(
-                        {
-                            "time": now_str,
-                            "broker": "ALPACA_PAPER",
-                            "client_order_id": client_oid,
-                            "symbol": b_sym,
-                            "side": side.upper(),
-                            "qty": o_resp.get("qty") or "Fraccional",
-                            "price": self.get_live_price(b_sym),
-                            "notional_usd": notional_usd,
-                            "motor": motor,
-                            "reason": info.get("reason", reason_summary),
-                            "status": o_resp.get("status", "ACCEPTED").upper(),
-                        }
-                    )
-            except Exception as exc:
-                self.store.append_log(f"Error al enviar orden {b_sym} a Alpaca: {exc}", "ERROR")
-
-        state = self.get_portfolio_snapshot()
-        state["orders_history"] = (executed_orders + state.get("orders_history", []))[:100]
-        state["last_scan_time"] = now_str
-        self.store.save_state(state)
-        msg = f"Alpaca Paper API: {len(executed_orders)} órdenes enviadas correctamente."
-        self.store.append_log(msg, "SUCCESS")
-        return True, executed_orders, msg
-
-    def close_all_positions(self, reason: str = "Botón de Pánico / Cierre Total desde Web") -> tuple[bool, str]:
-        cfg = self.store.get_config()
-        ok, _ = self.test_connection()
-        if not ok:
-            return LocalPaperBrokerAdapter(self.store, self.latest_prices).close_all_positions(reason)
-
-        req = urllib.request.Request(
-            f"{self._base_url(cfg)}/v2/positions?cancel_orders=true",
-            headers=self._headers(cfg),
-            method="DELETE",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=8):
-                msg = "Alpaca Paper API: Todas las posiciones y órdenes abiertas han sido liquidadas."
-                self.store.append_log(msg, "WARN")
-                return True, msg
-        except Exception as exc:
-            return False, f"Error al liquidar en Alpaca: {exc}"
 
 
 def __getattr__(name: str) -> Any:

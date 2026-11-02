@@ -5,7 +5,7 @@ Se ejecuta automáticamente en cada ``git commit`` vía ``pre-commit`` para impe
 1. Se suban por accidente ficheros de configuración/estado en vivo (``bot_live_config.json``,
    ``bot_live_state*.json``, ``.env``, claves privadas o configuraciones de IBKR/IBC).
 2. Se rellenen credenciales en plantillas versionadas como ``data/bot_live_config.example.json``.
-3. Se filtren en código o documentación tokens de GitHub, claves de Alpaca/Telegram, teléfonos
+3. Se filtren en código o documentación tokens de GitHub, claves de Telegram/Signal, teléfonos
    reales o los valores activos guardados localmente en ``data/bot_live_config.json``.
 
 IMPORTANTE: Este módulo jamás imprime el valor de ningún secreto detectado en consola o logs.
@@ -45,8 +45,6 @@ PLACEHOLDER_VALUES: frozenset[str] = frozenset(
         "+34600000000",
         "+34612345678",
         "+34699999999",
-        "PK...",
-        "Secret Key...",
     }
 )
 
@@ -54,10 +52,6 @@ CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "Token de GitHub (PAT)",
         re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"),
-    ),
-    (
-        "API Key de Alpaca Markets",
-        re.compile(r"\b(?:PK|AK)[A-Z0-9]{18,26}\b"),
     ),
     (
         "Token de Bot de Telegram",

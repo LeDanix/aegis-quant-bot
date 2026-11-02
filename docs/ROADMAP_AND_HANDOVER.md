@@ -48,7 +48,8 @@ aegis-quant/
 │   ├── portfolio/
 │   │   └── aegis_engine.py         # AegisPortfolioEngine: Historical cash simulation, margin checks & live scanning
 │   ├── live/
-│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter, AlpacaPaperBrokerAdapter, IBKR foundations
+│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter (in-memory persistent paper execution)
+│   │   ├── ibkr_adapter.py         # IBKRBrokerAdapter (IB Gateway Docker :4002 Paper & :4001 Live · UCITS EUR)
 │   │   ├── notifier_service.py     # MultiChannelNotifier: Signal (CallMeBot / REST) & Telegram alerts
 │   │   ├── config_store.py         # BotConfigStore: Thread-safe persistence & dual paper/real ledger separation
 │   │   └── bot_controller.py       # LiveBotController: Automation runner, order execution & emergency kill-switches
@@ -105,7 +106,7 @@ The system now implements strict segregation between simulation/testing and live
 | :--- | :--- | :--- |
 | **State File** | `data/bot_live_state.json` | `data/bot_live_state_real.json` |
 | **Ledger File** | `data/ledger_paper_trades.jsonl` | `data/ledger_real_trades.jsonl` |
-| **Broker Class** | `LocalPaperBrokerAdapter` / `AlpacaPaperBrokerAdapter` | `IBKRLiveBrokerAdapter` |
+| **Broker Class** | `LocalPaperBrokerAdapter` / `IBKRBrokerAdapter` (Paper :4002) | `IBKRBrokerAdapter` (Live :4001) |
 | **Isolation** | 100% independent. Testing never touches real balances. | Immutable audit trail for tax and accounting. |
 
 ---

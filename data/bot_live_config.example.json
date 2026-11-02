@@ -18,9 +18,6 @@
     "M5_VOL_CRUSH": true,
     "M6_TOTM": true
   },
-  "alpaca_api_key": "",
-  "alpaca_secret_key": "",
-  "alpaca_endpoint": "https://paper-api.alpaca.markets",
   "ibkr_host": "127.0.0.1",
   "ibkr_paper_port": 4002,
   "ibkr_live_port": 4001,

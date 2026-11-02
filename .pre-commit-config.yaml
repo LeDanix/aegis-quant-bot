@@ -31,7 +31,7 @@ repos:
       # Run the formatter
       - id: ruff-format
 
-  # 3. Aegis-Quant Anti-Secrets Guard (Signal, Alpaca, IBKR, Live Config/State)
+  # 3. Aegis-Quant Anti-Secrets Guard (Signal, Telegram, IBKR, Live Config/State)
   - repo: local
     hooks:
       - id: aegis-secret-guard

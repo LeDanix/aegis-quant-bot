@@ -33,7 +33,8 @@ aegis-quant/
 │   ├── tax/
 │   │   └── spanish_tax_engine.py   # SpanishTaxAuditor: AEAT FIFO, ECB FX, 2-month wash-sale rule & Modelo 720
 │   ├── live/
-│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter & AlpacaPaperBrokerAdapter (partial tactical exits & stops)
+│   │   ├── broker_adapter.py       # LocalPaperBrokerAdapter (in-memory persistent paper execution)
+│   │   ├── ibkr_adapter.py         # IBKRBrokerAdapter (IB Gateway Docker :4002 Paper & :4001 Live · UCITS EUR)
 │   │   ├── notifier_service.py     # SignalRestNotifier: CallMeBot / Signal REST alerts & closed-trade P&L summaries
 │   │   ├── config_store.py         # Thread-safe atomic persistent configuration store (data/bot_live_config.json)
 │   │   └── bot_controller.py       # LiveBotController: Dual-Clock runner (15:55 NY Alpha + 15m Intraday Stop Sentinel)
