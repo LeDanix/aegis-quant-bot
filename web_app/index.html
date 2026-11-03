@@ -169,33 +169,33 @@
 
             <!-- FILA 1: PÍLDORAS DE ESTADO UNIFICADAS (GRID 3 COLS UNIFORME EN MÓVIL Y ESCRITORIO) -->
             <div class="grid grid-cols-3 gap-2">
-              <div id="pt-bot-status-badge" class="h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center truncate transition">
+              <div id="pt-bot-status-badge" class="h-8 px-2 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center transition">
                 <span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span>
-                <span class="truncate">Activo</span>
+                <span>Activo</span>
               </div>
-              <div id="pt-mode-badge" class="h-8 px-2 rounded-md text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition">
-                <span class="truncate">100% Automático</span>
+              <div id="pt-mode-badge" class="h-8 px-1.5 sm:px-2 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition">
+                <span class="hidden sm:inline">100% </span><span>Automático</span>
               </div>
-              <div id="pt-broker-badge" class="h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition">
-                <span class="truncate">IBKR Paper</span>
+              <div id="pt-broker-badge" class="h-8 px-2 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition">
+                <span>IBKR Paper</span>
               </div>
             </div>
 
             <!-- FILA 2: TELEMETRÍA DE CONEXIÓN Y RELOJES -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div class="h-7 px-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between min-w-0 font-mono text-[11px]">
-                <div class="flex items-center gap-1.5 truncate" id="pt-connection-msg">
+                <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
                   <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-                  <span class="truncate text-slate-700 dark:text-slate-300">Conectado a IBKR Paper (DUR328064)</span>
+                  <span class="text-slate-700 dark:text-slate-300 truncate">Conectado a IBKR Paper (DUR328064)</span>
                 </div>
                 <span class="text-slate-400 dark:text-slate-500 shrink-0 pl-2 text-[10px] tabular-nums" id="pt-last-scan">--</span>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                <div id="pt-dst-badge" class="h-7 px-2 rounded-md font-bold flex items-center justify-center text-center truncate bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition" title="Estado de la sesión de Wall Street">
-                  ○ Cerrado (Wall St)
+              <div class="grid grid-cols-2 gap-2 font-mono text-[10px] sm:text-[11px]">
+                <div id="pt-dst-badge" class="h-7 px-2 rounded-md font-bold flex items-center justify-center text-center bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 transition" title="Estado de la sesión de Wall Street">
+                  ○ Wall St Cerrado
                 </div>
-                <div id="pt-sentinel-badge" class="h-7 px-2 rounded-md font-semibold flex items-center justify-center text-center truncate bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
+                <div id="pt-sentinel-badge" class="h-7 px-2 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
                   Centinela (15m)
                 </div>
               </div>
