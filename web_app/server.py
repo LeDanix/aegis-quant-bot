@@ -13,6 +13,7 @@ Endpoints:
 """
 
 import gzip
+import ipaddress
 import json
 import os
 import sys
@@ -29,6 +30,27 @@ if BASE_DIR not in sys.path:
 from aegis_quant.data.etf_chart_service import EtfChartService
 from aegis_quant.live.bot_controller import LiveBotController
 from aegis_quant.tax.spanish_tax_engine import SpanishTaxAuditor
+
+TAILSCALE_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
+def is_ip_allowed(client_ip_str: str) -> bool:
+    """
+    Valida si la IP del cliente pertenece a:
+      - Loopback (127.0.0.1, ::1)
+      - Red local privada RFC 1918 (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12)
+      - Rango CGNAT de Tailscale VPN (100.64.0.0/10)
+    Bloquea cualquier acceso no autorizado procedente de la Internet pública.
+    """
+    try:
+        ip = ipaddress.ip_address(client_ip_str)
+        if ip.is_loopback or ip.is_private:
+            return True
+        if ip in TAILSCALE_NETWORK:
+            return True
+        return False
+    except ValueError:
+        return False
 
 
 class AegisRequestHandler(SimpleHTTPRequestHandler):
@@ -99,7 +121,36 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
             payload = gzip.compress(payload, compresslevel=6)
         self._send_bytes(payload, use_gzip=use_gzip, status_code=status_code)
 
+    def _check_ip_allowed(self) -> bool:
+        client_ip = self.client_address[0]
+        if not is_ip_allowed(client_ip):
+            self.send_error(
+                403, f"Acceso prohibido: IP {client_ip} no autorizada (solo Localhost, LAN privada y Tailscale)"
+            )
+            return False
+        return True
+
+    def _is_csrf_attack(self) -> bool:
+        """
+        Protección Anti-CSRF para peticiones POST:
+        1. Bloquea peticiones cross-site reportadas por navegadores modernos (Sec-Fetch-Site: cross-site).
+        2. Si Sec-Fetch-Site no está presente, valida que Origin o Referer coincidan con el Host del servidor si existen.
+        """
+        sec_fetch = self.headers.get("Sec-Fetch-Site", "").lower()
+        if sec_fetch == "cross-site":
+            return True
+
+        origin = self.headers.get("Origin", "")
+        host = self.headers.get("Host", "")
+        if origin and host:
+            parsed_origin = urllib.parse.urlparse(origin).netloc
+            if parsed_origin and parsed_origin.lower() != host.lower():
+                return True
+        return False
+
     def do_GET(self):
+        if not self._check_ip_allowed():
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/summary":
             self.get_summary()
@@ -223,6 +274,16 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if not self._check_ip_allowed():
+            return
+
+        if self._is_csrf_attack():
+            self._send_json(
+                {"ok": False, "error": "Acceso denegado: Petición cross-origin o CSRF bloqueada"},
+                status_code=403,
+            )
+            return
+
         parsed = urllib.parse.urlparse(self.path)
         length = int(self.headers.get("Content-Length", 0))
         raw_body = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"

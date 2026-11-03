@@ -166,6 +166,7 @@ class LiveBotController:
         self._scan_lock = threading.RLock()
         self._last_auto_run_date = ""
         self._last_sentinel_slot = ""
+        self._pulse_consecutive_failures = 0
 
         # Precios de mercado actuales y estado dinámico de motores tácticos M1-M5
         self.latest_prices: dict[str, float] = {}
@@ -399,11 +400,26 @@ class LiveBotController:
         today_ny_str = now_ny.strftime("%Y-%m-%d")
         target_ny = cfg.get("schedule_time_ny", "15:55")
 
-        # Reloj 1: Disparo diario los 7 días de la semana a la hora de cierre de Wall Street (15:55 NY)
-        if hhmm_ny == target_ny and self._last_auto_run_date != today_ny_str:
+        # Reloj 1: Disparo diario a la hora programada de cierre (con ventana catch-up de 5 min si hubo reinicio)
+        is_target_time = False
+        if hhmm_ny == target_ny:
+            is_target_time = True
+        elif target_ny == "15:55" and ("15:55" <= hhmm_ny < "16:00"):
+            is_target_time = True
+        else:
+            try:
+                t_h, t_m = map(int, target_ny.split(":"))
+                now_m = now_ny.hour * 60 + now_ny.minute
+                target_m = t_h * 60 + t_m
+                if 0 <= (now_m - target_m) < 5:
+                    is_target_time = True
+            except Exception:
+                is_target_time = hhmm_ny == target_ny
+
+        if is_target_time and self._last_auto_run_date != today_ny_str:
             self._last_auto_run_date = today_ny_str
             t_info = self.get_time_info(target_ny)
-            trigger_desc = f"Reloj Automático ({target_ny} NY / {t_info['schedule_time_madrid']})"
+            trigger_desc = f"Reloj Automático ({hhmm_ny} NY / {t_info['schedule_time_madrid']})"
             self.store.append_log(f"Disparando ciclo diario programado: {trigger_desc}", "INFO")
             self.run_scan_and_sync(trigger_source=trigger_desc)
             return
@@ -503,11 +519,23 @@ class LiveBotController:
             )
 
         pulse: dict[str, Any] = {}
+        success_count = 0
         with ThreadPoolExecutor(max_workers=4) as pool:
             for sym, entry, px_val in pool.map(_fetch_one, list(symbols_map.items())):
                 if px_val is not None:
                     self.latest_prices[sym] = px_val
+                    success_count += 1
                 pulse[sym] = entry
+
+        if success_count == 0:
+            self._pulse_consecutive_failures += 1
+            if self._pulse_consecutive_failures == 3:
+                self.store.append_log(
+                    "Advertencia de datos: 3 fallos consecutivos en cotizaciones de Yahoo Finance. Operando con precios en caché local.",
+                    "WARN",
+                )
+        else:
+            self._pulse_consecutive_failures = 0
 
         self.market_pulse_cache = pulse
         return pulse
@@ -1202,7 +1230,8 @@ class LiveBotController:
                 checked_count += 1
                 curr_px = float(p.get("current_price", 0.0))
                 direction = str(p.get("direction", "LONG"))
-                breached = (curr_px <= b_stop) if direction == "LONG" else (curr_px >= b_stop)
+                # Guarda defensiva: precio debe ser estrictamente positivo para evaluar rotura de stop
+                breached = (0.0 < curr_px <= b_stop) if direction == "LONG" else (curr_px >= b_stop > 0.0)
                 if breached:
                     int_sym = p["internal_symbol"]
                     b_sym = str(p.get("broker_symbol", "")).upper()

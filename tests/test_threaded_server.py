@@ -11,10 +11,11 @@ import json
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from web_app.server import AegisRequestHandler
+from web_app.server import AegisRequestHandler, is_ip_allowed
 
 
 class _TestHandler(AegisRequestHandler):
@@ -82,6 +83,36 @@ class TestThreadedServer(unittest.TestCase):
             acquired_inner = AegisRequestHandler._init_lock.acquire(blocking=False)
             self.assertTrue(acquired_inner)
             AegisRequestHandler._init_lock.release()
+
+    def test_ip_whitelist_allows_local_and_tailscale_blocks_public(self):
+        # Loopback
+        self.assertTrue(is_ip_allowed("127.0.0.1"))
+        self.assertTrue(is_ip_allowed("::1"))
+        # Red LAN privada doméstica
+        self.assertTrue(is_ip_allowed("192.168.1.105"))
+        self.assertTrue(is_ip_allowed("10.0.0.2"))
+        # Rango CGNAT Tailscale VPN
+        self.assertTrue(is_ip_allowed("100.85.12.34"))
+        self.assertTrue(is_ip_allowed("100.64.0.1"))
+        # IPs públicas no autorizadas (Internet abierta)
+        self.assertFalse(is_ip_allowed("93.184.216.34"))
+        self.assertFalse(is_ip_allowed("8.8.8.8"))
+
+    def test_anti_csrf_blocks_cross_site_requests(self):
+        # Petición POST cross-site debe ser bloqueada con 403
+        data = json.dumps({"action": "TOGGLE_BOT"}).encode("utf-8")
+        req_attack = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/live/action",
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "Sec-Fetch-Site": "cross-site",
+            },
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req_attack, timeout=2)
+        self.assertEqual(ctx.exception.code, 403)
 
 
 if __name__ == "__main__":

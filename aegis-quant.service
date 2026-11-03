@@ -1,0 +1,17 @@
+[Unit]
+Description=Aegis-Quant Paper Trading Bot & Web Control Center
+After=network-online.target tailscaled.service docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=dani
+WorkingDirectory=/media/myfiles/Dani/server_related/aegis-quant-bot
+ExecStart=/media/myfiles/Dani/server_related/aegis-quant-bot/.venv/bin/python /media/myfiles/Dani/server_related/aegis-quant-bot/web_app/server.py 8085
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Europe/Madrid
+
+[Install]
+WantedBy=multi-user.target

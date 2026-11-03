@@ -153,7 +153,7 @@ class AegisPortfolioEngine:
                         )
                     )
 
-        raw.sort(key=lambda t: (t.entry_date, t.engine_id, t.symbol))
+        raw.sort(key=lambda t: (t.entry_date, -getattr(t, "meta_confidence", 1.0), t.engine_id, t.symbol))
         return raw
 
     def filter_and_size_tactical_trades(
@@ -514,7 +514,10 @@ class AegisPortfolioEngine:
             else "BACKWARDATION (Alerta Institucional)",
             "core_allocation": {k: round(v * 100.0, 1) for k, v in core_alloc.items()},
             "assets": asset_snapshots,
-            "active_signals": [sig.__dict__ for sig in signals],
+            "active_signals": [
+                sig.__dict__
+                for sig in sorted(signals, key=lambda s: (-getattr(s, "meta_confidence", 1.0), s.engine_id, s.symbol))
+            ],
         }
 
     def compute_live_portfolio(

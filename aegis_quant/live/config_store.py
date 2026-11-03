@@ -286,12 +286,21 @@ class BotConfigStore:
         with self._lock:
             with open(self.config_path, encoding="utf-8") as f:
                 cfg = json.load(f)
+            valid_keys = set(self._default_config().keys()) | {"environment", "updated_at"}
             for k, v in updates.items():
+                if k not in valid_keys and not is_sensitive_config_key(k):
+                    continue
                 if k == "enabled_motors" and isinstance(v, dict):
                     cfg.setdefault("enabled_motors", {}).update(v)
                 elif is_sensitive_config_key(k) and is_masked_secret(v):
                     # No sobrescribir el secreto real en disco si la UI reenvía la máscara '••••'
                     continue
+                elif k == "signal_api_url":
+                    # Solo permitir esquemas seguros HTTPS para evitar SSRF local
+                    val_str = str(v).strip()
+                    if val_str and not val_str.lower().startswith("https://"):
+                        continue
+                    cfg[k] = val_str
                 else:
                     cfg[k] = v
             for k in list(cfg.keys()):

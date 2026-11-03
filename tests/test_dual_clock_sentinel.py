@@ -409,6 +409,50 @@ class TestDualClockSentinel(unittest.TestCase):
         self.assertTrue(status["sentinel"]["enabled"])
         self.assertEqual(status["sentinel"]["interval_minutes"], 15)
 
+    def test_req13_sentinel_ignores_zero_or_negative_prices_to_prevent_false_stop(self) -> None:
+        """Guarda DEF-01: Si el feed devuelve 0.0 o negativo, el Centinela no debe disparar falso stop."""
+        ctrl = self._build_controller()
+        ctrl.latest_prices["SPY"] = 580.0
+        broker = LocalPaperBrokerAdapter(ctrl.store, ctrl.latest_prices)
+        broker.execute_target_weights(
+            {
+                "SPY": {
+                    "weight": 0.50,
+                    "tactical_weight": 0.50,
+                    "direction": "LONG",
+                    "motor": "M1_PULLBACK",
+                    "tactical_motor": "M1_PULLBACK",
+                    "stop_price": 570.0,
+                    "reason": "M1 Pullback Test",
+                }
+            },
+            reason_summary="Apertura Stop Test",
+        )
+        # Simular fallo de red donde el precio en vivo llega a 0.0
+        ctrl.latest_prices["SPY"] = 0.0
+        res = ctrl.run_intraday_stop_sentinel(refresh_pulse=False)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["triggered"], 0, "No debe disparar stop si el precio es 0.0")
+        st = ctrl.store.get_state()
+        self.assertEqual(len(st["positions"]), 1, "La posición debe mantenerse intacta")
+
+    def test_req13_clock1_catchup_window_triggers_within_5_minutes_after_reboot(self) -> None:
+        """Guarda DEF-02: Si el servidor se reinicia a las 15:56 o 15:58 NY, el reloj de Alfa debe ejecutarse."""
+        ctrl = self._build_controller()
+        calls: list[str] = []
+        ctrl.run_scan_and_sync = lambda trigger_source="": calls.append(f"ALPHA:{trigger_source}") or {"ok": True}  # type: ignore[method-assign]
+        ny = ZoneInfo("America/New_York")
+        cfg = ctrl.store.get_config()
+
+        # Servidor arranca a las 15:57 NY tras un corte de luz (15:55 ya pasó)
+        ctrl._check_scheduled_clocks(cfg, datetime(2026, 11, 2, 15, 57, tzinfo=ny))
+        self.assertEqual(len(calls), 1, "Debe ejecutar rebalanceo en la ventana catch-up")
+        self.assertTrue(calls[0].startswith("ALPHA:"))
+
+        # Una llamada posterior en el mismo día no debe re-ejecutar (idempotencia)
+        ctrl._check_scheduled_clocks(cfg, datetime(2026, 11, 2, 15, 59, tzinfo=ny))
+        self.assertEqual(len(calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
