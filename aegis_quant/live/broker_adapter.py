@@ -74,7 +74,7 @@ class LocalPaperBrokerAdapter(BaseBrokerAdapter):
     """
 
     def test_connection(self) -> tuple[bool, str]:
-        return True, "Conectado al Motor Paper Trading Local en Vivo (Persistencia SQLite/JSON activa)."
+        return True, "Conectado a Paper Local (Simulación)"
 
     def get_portfolio_snapshot(self) -> dict[str, Any]:
         cfg = self.store.get_config()

@@ -3434,15 +3434,15 @@ function updateScheduleAndDstUI(data, cfg) {
 
     if (isMarketOpen) {
       // MERCADO ABIERTO -> CUADRO EN VERDE
-      dstBadge.textContent = customLabel ? `● ${customLabel}` : `● Mercado Abierto · ${baseDstText}`;
+      dstBadge.textContent = '● Abierto (Wall St)';
       dstBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-xs transition-colors';
-      dstBadge.title = `Mercado estadounidense (NYSE/Nasdaq) ABIERTO en horario regular (09:30 a 16:00 ${nyName}). Cotizaciones en vivo activas.`;
+      dstBadge.title = `Wall Street ABIERTO (09:30 a 16:00 ${nyName}). Desfase: ${diffHours}h (${nyName}/${madName}).`;
     } else {
       // MERCADO CERRADO -> CUADRO EN AMARILLO
-      dstBadge.textContent = customLabel ? `○ ${customLabel}` : `○ Mercado Cerrado · ${baseDstText}`;
+      dstBadge.textContent = '○ Cerrado (Wall St)';
       dstBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition-colors';
       const reasonDesc = data?.market_status_desc || data?.time_info?.market_status_desc || `Mercado fuera de sesión regular (09:30 a 16:00 ${nyName}).`;
-      dstBadge.title = `${reasonDesc} El bot de Aegis vigila 24/7 y ejecutará el rebalanceo al cierre (${data?.schedule_time_madrid || (diffHours === 5 ? '20:55 CET' : '21:55 CET')}).`;
+      dstBadge.title = `${reasonDesc} Desfase: ${diffHours}h (${nyName}/${madName}).`;
     }
   }
 
@@ -3454,19 +3454,19 @@ function updateScheduleAndDstUI(data, cfg) {
     const winNy = sent.window_ny || '09:45–15:40 NY';
     const winMad = sent.window_madrid ? ` (${sent.window_madrid})` : '';
     const protCount = Number(sent.protected_positions || 0);
-    const lastChk = sent.last_check?.ny_time ? ` · Últ. chequeo ${sent.last_check.ny_time} NY (${sent.last_check.result || 'OK'})` : '';
+    const lastChk = sent.last_check?.ny_time ? ` · Chequeo ${sent.last_check.ny_time} NY (${sent.last_check.result || 'OK'})` : '';
 
     if (!enabled) {
-      sentinelBadge.textContent = 'Centinela Intradía Pausado';
+      sentinelBadge.textContent = 'Centinela Pausado';
       sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700';
       sentinelBadge.title = 'Reloj 2 desactivado manualmente.';
     } else if (sent.in_window) {
-      const protTxt = protCount > 0 ? `${protCount} stops vigilados` : 'en guardia';
-      sentinelBadge.textContent = `● Centinela Stops ${interval}m (${protTxt})`;
+      const protTxt = protCount > 0 ? ` (${protCount})` : '';
+      sentinelBadge.textContent = `● Centinela Activo (${interval}m)${protTxt}`;
       sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
-      sentinelBadge.title = `Reloj 2 activo cada ${interval} min entre ${winNy}${winMad}. Vigila stops ATR en silencio sin sobreoperar.${lastChk}`;
+      sentinelBadge.title = `Reloj 2 activo cada ${interval} min entre ${winNy}${winMad}. Vigila stops ATR en silencio.${lastChk}`;
     } else {
-      sentinelBadge.textContent = `Centinela Stops ${interval}m (${winNy})`;
+      sentinelBadge.textContent = `Centinela (${interval}m)`;
       sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
       sentinelBadge.title = `Reloj 2 armado (${winNy}${winMad}): ${sent.status_desc || 'En espera de ventana intradía.'}${lastChk}`;
     }
@@ -3484,10 +3484,12 @@ function renderTacticalEnginesCard(data, cfg) {
   if (!bodyEl) return;
 
   const tac = data?.tactical || null;
-  const enabledMotors = cfg?.enabled_motors || {};
+  const closeTxt = data?.schedule_time_madrid ? `Cierre ${data.schedule_time_madrid} Madrid` : 'Cierre 21:55 Madrid';
 
   if (tac) {
-    if (asofBadge) asofBadge.textContent = tac.data_as_of ? `Cierre ${tac.data_as_of}` : 'En vivo';
+    if (asofBadge) {
+      asofBadge.textContent = tac.data_as_of ? `Datos ${tac.data_as_of} · ${closeTxt}` : closeTxt;
+    }
 
     if (regimePill) {
       const ratioStr = tac.vts_ratio !== undefined && tac.vts_ratio !== null ? ` · VTS ${Number(tac.vts_ratio).toFixed(3)}` : '';
@@ -3495,53 +3497,32 @@ function renderTacticalEnginesCard(data, cfg) {
       regimePill.textContent = `${shortState}${ratioStr}`;
       const isBack = String(tac.vts_state || tac.regime || '').toUpperCase().includes('BACKWARD') || Number(tac.vts_ratio) >= 1.0;
       regimePill.className = isBack
-        ? 'px-2.5 py-1 rounded text-[11px] font-mono font-bold bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900 tabular-nums'
-        : 'px-2.5 py-1 rounded text-[11px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 tabular-nums';
+        ? 'px-2.5 py-0.5 rounded text-xs font-mono font-bold bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-300 border border-red-200 dark:border-red-900 tabular-nums'
+        : 'px-2.5 py-0.5 rounded text-xs font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 tabular-nums';
     }
 
     if (corePills) {
       const coreEntries = Object.entries(tac.core_allocation || {}).filter(([, w]) => Number(w) > 0);
       if (coreEntries.length > 0) {
-        corePills.innerHTML = coreEntries
-          .map(([sym, w]) => `<span class="px-2 py-0.5 rounded bg-brand-100 dark:bg-brand-900 text-brand-800 dark:text-brand-200 font-semibold">${escHtml(sym)} ${Number(w).toFixed(0)}%</span>`)
-          .join('');
+        corePills.innerHTML = `<span class="px-2.5 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 font-semibold">Core: ${coreEntries.map(([s, w]) => `${escHtml(s)} ${Number(w).toFixed(0)}%`).join(' · ')}</span>`;
       } else {
-        const idleTxt = tac.idle_cash_pct !== undefined ? ` · Liquidez Táctica ${Number(tac.idle_cash_pct).toFixed(0)}%` : '';
-        corePills.innerHTML = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">0% Core · Escudo Volatilidad${idleTxt}</span>`;
+        corePills.innerHTML = `<span class="px-2.5 py-0.5 rounded bg-amber-50 dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">Core: 0% (Escudo Volatilidad)</span>`;
       }
     }
   } else {
-    if (asofBadge) asofBadge.textContent = APP_DATA?.live_scan?.as_of_date || 'Modo 3';
+    if (asofBadge) {
+      asofBadge.textContent = closeTxt;
+    }
   }
 
   const openTrades = Array.isArray(tac?.open_trades) ? tac.open_trades : [];
   const signalsToday = Array.isArray(tac?.signals_today) ? tac.signals_today : [];
 
-  const engineKeys = ['M1_PULLBACK', 'M2_VIX_DIV', 'M3_BEAR_SHORT', 'M4_CTA_TREND', 'M5_VOL_CRUSH', 'M6_TOTM'];
-  const armedStrip = `
-    <div class="flex flex-wrap items-center gap-1.5 pt-1">
-      ${engineKeys
-        .map((k) => {
-          const on = enabledMotors[k] !== false;
-          const m = MOTOR_META[k];
-          return `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
-            on
-              ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-              : 'opacity-45 bg-slate-50 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800 line-through'
-          }">${escHtml(m.badge)}</span>`;
-        })
-        .join('')}
-    </div>
-  `;
-
   if (openTrades.length === 0 && signalsToday.length === 0) {
     bodyEl.innerHTML = `
-      <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-200 dark:border-slate-700 space-y-2">
-        <div class="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
-          <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-          <span>Sin operaciones tácticas abiertas hoy · Capital asignado según Core Modo 3 Élite</span>
-        </div>
-        ${armedStrip}
+      <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-slate-600 dark:text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+        <span>Sin operaciones tácticas abiertas hoy · Capital asignado al Core Modo 3 Élite</span>
       </div>
     `;
     return;
@@ -3552,8 +3533,9 @@ function renderTacticalEnginesCard(data, cfg) {
   if (openTrades.length > 0) {
     sectionsHtml += `
       <div class="space-y-2">
-        <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Posiciones Tácticas Abiertas (${openTrades.length})
+        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <span>Posiciones Tácticas Abiertas</span>
+          <span class="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300">${openTrades.length} ${openTrades.length === 1 ? 'activa' : 'activas'}</span>
         </div>
         <div class="space-y-2">
           ${openTrades
@@ -3561,15 +3543,16 @@ function renderTacticalEnginesCard(data, cfg) {
               const meta = getEngineMeta(t.engine_id);
               const ret = Number(t.unrealized_ret_pct || 0);
               const retCls = ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400';
-              const dirCls = t.direction === 'SHORT'
-                ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300'
-                : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200';
+              const isShort = t.direction === 'SHORT';
+              const dirCls = isShort
+                ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
+                : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800';
               return `
                 <div class="p-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 space-y-1.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                      <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
                       <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
                     </div>
                     <div class="flex items-center gap-2.5 font-mono tabular-nums text-xs">
@@ -3594,7 +3577,10 @@ function renderTacticalEnginesCard(data, cfg) {
   if (signalsToday.length > 0) {
     const sigDate = signalsToday[0]?.date || '';
     const headerTitle = sigDate ? `Señales Disparadas (${sigDate})` : `Señales Disparadas (${signalsToday.length})`;
+    const divider = openTrades.length > 0 ? `<div class="border-t border-slate-200 dark:border-slate-700 my-3"></div>` : '';
+
     sectionsHtml += `
+      ${divider}
       <div class="space-y-2">
         <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
           <span>${headerTitle}</span>
@@ -3607,12 +3593,17 @@ function renderTacticalEnginesCard(data, cfg) {
               const confTxt = s.meta_confidence !== undefined && s.meta_confidence !== null
                 ? `Convicción ${Number(s.meta_confidence).toFixed(2)}x`
                 : '';
+              const isShort = s.direction === 'SHORT';
+              const dirCls = isShort
+                ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
+                : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800';
               return `
                 <div class="p-3 rounded-md border border-brand-300 dark:border-brand-800 bg-brand-50/60 dark:bg-slate-800 space-y-1.5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="font-mono font-bold text-slate-900 dark:text-slate-100">${escHtml(s.direction || 'LONG')} ${escHtml(s.symbol)}</span>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                      <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
+                      <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
                       ${s.date ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">${escHtml(s.date)}</span>` : ''}
                     </div>
                     ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-700 text-white tabular-nums">${confTxt}</span>` : ''}
@@ -3631,7 +3622,7 @@ function renderTacticalEnginesCard(data, cfg) {
     `;
   }
 
-  bodyEl.innerHTML = sectionsHtml + armedStrip;
+  bodyEl.innerHTML = sectionsHtml;
 }
 
 // ============================================================================
@@ -3719,7 +3710,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   const toggleBtn = document.getElementById('btn-toggle-bot');
   if (statusBadge && toggleBtn) {
     if (botRunning) {
-      statusBadge.textContent = 'ACTIVO (24/7)';
+      statusBadge.textContent = 'ACTIVO';
       statusBadge.className = 'px-2.5 py-0.5 rounded text-xs font-semibold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 font-mono';
       toggleBtn.textContent = 'Pausar Bot';
       toggleBtn.className = 'touch-target px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition';
@@ -3778,7 +3769,8 @@ function renderLiveControlCenter(data, populateForm = false) {
 
   const retEl = document.getElementById('pt-total-ret');
   if (retEl) {
-    retEl.textContent = `${fmtPct(totalRet)} (Base ${fmtAcct(initialCap)})`;
+    retEl.textContent = fmtPct(totalRet);
+    retEl.title = `Capital inicial base: ${fmtAcct(initialCap)}`;
     retEl.className = `kpi-num text-[11px] sm:text-xs font-mono mt-0.5 font-semibold truncate ${
       totalRet >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'
     }`;
@@ -3807,7 +3799,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   }
 
   const ddLimitEl = document.getElementById('pt-dd-limit-label');
-  if (ddLimitEl) ddLimitEl.textContent = `Cortafuegos: ${cfg.daily_kill_switch_dd_pct || -15.0}%`;
+  if (ddLimitEl) ddLimitEl.textContent = `/ ${cfg.daily_kill_switch_dd_pct || -8.0}% máx`;
 
   const mobEq = document.getElementById('cartera-mob-equity');
   const mobInv = document.getElementById('cartera-mob-invested');

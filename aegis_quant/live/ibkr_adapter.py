@@ -569,18 +569,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
     def test_connection(self) -> tuple[bool, str]:
         cfg = self.store.get_config()
-        host, port, _ = self._endpoint_params(cfg)
         try:
-            with self._ib_session(cfg) as (ib, acct_id):
-                net_liq, cash, ccy = self._extract_account_balances(ib.accountValues(), acct_id)
-                ccy_sym = "€" if ccy == "EUR" else "$"
-                return (
-                    True,
-                    (
-                        f"Conectado a IB Gateway ({self.broker_label} · Cuenta {acct_id} en {host}:{port} | "
-                        f"Patrimonio: {net_liq:,.2f} {ccy_sym} · Liquidez: {cash:,.2f} {ccy_sym})"
-                    ),
-                )
+            with self._ib_session(cfg) as (_ib, acct_id):
+                return True, f"Conectado a {self.broker_label} ({acct_id})"
         except Exception as exc:
             return False, str(exc)
 
