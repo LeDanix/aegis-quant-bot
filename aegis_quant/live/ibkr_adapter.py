@@ -32,6 +32,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 try:
     import ib_async  # type: ignore[import-not-found]
@@ -862,11 +863,6 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         bypass_dd_guard_for_stop_exit: bool = False,
     ) -> tuple[bool, list[dict[str, Any]], str]:
         cfg = self.store.get_config()
-        conn_ok, conn_msg = self.test_connection()
-        if not conn_ok:
-            self.store.append_log(f"Ejecución IBKR abortada ({conn_msg})", "ERROR")
-            return False, [], conn_msg
-
         state = self.get_portfolio_snapshot()
         guard_ok, filtered_targets, guard_msg = self._apply_drawdown_guards(
             state, target_weights, cfg, bypass_dd_guard_for_stop_exit
@@ -876,7 +872,19 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
         ucits_plan = self._translate_targets_to_ucits_plan(filtered_targets)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        collar_bps = float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0)
+
+        # Collar dinámico Tradegate: tras el cierre de Xetra (17:30 CET),
+        # las horquillas se ensanchan; aumentamos el collar a 12 bps (o +4 bps) para asegurar ejecución.
+        base_collar = float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0)
+        try:
+            now_madrid = datetime.now(ZoneInfo("Europe/Madrid"))
+            is_evening = (
+                now_madrid.hour > 17 or (now_madrid.hour == 17 and now_madrid.minute >= 30)
+            ) and now_madrid.hour < 22
+            collar_bps = max(base_collar, 12.0) if is_evening else base_collar
+        except Exception:
+            collar_bps = base_collar
+
         executed_orders: list[dict[str, Any]] = []
         target_meta_by_broker: dict[str, dict[str, Any]] = {}
 
@@ -1123,10 +1131,6 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
     def close_all_positions(self, reason: str = "Botón de Pánico / Cierre Total desde Web") -> tuple[bool, str]:
         cfg = self.store.get_config()
-        conn_ok, conn_msg = self.test_connection()
-        if not conn_ok:
-            return False, f"No se pudo conectar a IB Gateway para liquidar posiciones: {conn_msg}"
-
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         collar_bps = max(15.0, float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0))
         liquidated: list[dict[str, Any]] = []

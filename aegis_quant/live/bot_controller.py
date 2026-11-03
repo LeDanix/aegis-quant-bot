@@ -20,12 +20,19 @@ import os
 import threading
 import time
 import urllib.request
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from aegis_quant.data.market_repository import MarketDataRepository
 from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
+from aegis_quant.live.alert_formatters import (
+    _format_currency_signal,
+    build_closed_trade_notification,
+    format_orders_section,
+    format_positions_section,
+    format_pulse_section,
+)
 from aegis_quant.live.broker_adapter import (
     BaseBrokerAdapter,
     LocalPaperBrokerAdapter,
@@ -33,111 +40,17 @@ from aegis_quant.live.broker_adapter import (
 from aegis_quant.live.config_store import BotConfigStore
 from aegis_quant.live.ibkr_adapter import IBKRBrokerAdapter
 from aegis_quant.live.notifier_service import MultiChannelNotifier
+from aegis_quant.live.nyse_calendar import (
+    get_market_session_status,
+    get_time_info,
+    is_market_open_now,
+    is_sentinel_window_now,
+)
 from aegis_quant.live.order_manager import IdempotentOrderManager
 from aegis_quant.live.reconciliation_service import StateReconciliationService
 from aegis_quant.models.market_models import MarketBar
 from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine
-from aegis_quant.tax.spanish_tax_engine import ECBExchangeRateProvider, map_to_ucits_metadata
-
-
-def _calc_easter(year: int) -> date:
-    """Calcula el domingo de Pascua usando el algoritmo anónimo de Meeus/Jones/Butcher."""
-    a = year % 19
-    b = year // 100
-    c = year % 100
-    d = b // 4
-    e = b % 4
-    f = (b + 8) // 25
-    g = (b - f + 1) // 3
-    h = (19 * a + b - d - g + 15) % 30
-    i = c // 4
-    k = c % 4
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 22 * l) // 451
-    month = (h + l - 7 * m + 114) // 31
-    day = ((h + l - 7 * m + 114) % 31) + 1
-    return date(year, month, day)
-
-
-def _format_currency_signal(amount: float, is_pnl: bool = False, currency: str = "$") -> str:
-    """
-    Formatea importes monetarios para notificaciones de Signal y pasarelas móviles:
-      - Sin separador de miles (cifra continua sin espacios ni comas, ej: '8495.12').
-      - Separador decimal: punto '.' estricto con 2 decimales.
-      - Símbolo de moneda: ubicado al final con espacio ('8495.12 $').
-        Evita que pasarelas como CallMeBot/signal-cli evalúen '$8' o '$1' como
-        variables de entorno de shell y borren el dígito del millar antes de la coma.
-    """
-    formatted = f"{abs(amount):.2f}"
-    if is_pnl:
-        sign = "+" if amount > 0 else ("-" if amount < 0 else "")
-        return f"{sign}{formatted} {currency}".strip()
-    sign = "-" if amount < 0 else ""
-    return f"{sign}{formatted} {currency}".strip()
-
-
-def get_nyse_holidays(year: int) -> dict[date, str]:
-    """Calcula los festivos oficiales de la Bolsa de Nueva York (NYSE/Nasdaq) para un año dado."""
-    import datetime as _dt
-
-    holidays: dict[date, str] = {}
-
-    def add_observed(d: date, name: str) -> None:
-        if d.weekday() == 5:
-            holidays[d - _dt.timedelta(days=1)] = f"{name} (Observado)"
-        elif d.weekday() == 6:
-            holidays[d + _dt.timedelta(days=1)] = f"{name} (Observado)"
-        else:
-            holidays[d] = name
-
-    # 1. Año Nuevo
-    nyd = date(year, 1, 1)
-    if nyd.weekday() == 6:
-        holidays[date(year, 1, 2)] = "Año Nuevo (Observado)"
-    elif nyd.weekday() < 5:
-        holidays[nyd] = "Año Nuevo"
-
-    # 2. Martin Luther King Jr. (3er lunes de enero)
-    first_mon_jan = 1 + (7 - date(year, 1, 1).weekday()) % 7
-    if date(year, 1, 1).weekday() == 0:
-        first_mon_jan = 1
-    holidays[date(year, 1, first_mon_jan + 14)] = "Martin Luther King Jr. Day"
-
-    # 3. Presidents' Day / Washington (3er lunes de febrero)
-    first_mon_feb = 1 + (7 - date(year, 2, 1).weekday()) % 7
-    if date(year, 2, 1).weekday() == 0:
-        first_mon_feb = 1
-    holidays[date(year, 2, first_mon_feb + 14)] = "Presidents' Day (Washington)"
-
-    # 4. Viernes Santo (Good Friday: 2 días antes de Pascua)
-    easter = _calc_easter(year)
-    holidays[easter - _dt.timedelta(days=2)] = "Viernes Santo (Good Friday)"
-
-    # 5. Memorial Day (último lunes de mayo)
-    last_day_may = date(year, 5, 31)
-    last_mon_may = 31 - (last_day_may.weekday() % 7)
-    holidays[date(year, 5, last_mon_may)] = "Memorial Day"
-
-    # 6. Juneteenth (19 de junio)
-    add_observed(date(year, 6, 19), "Juneteenth")
-
-    # 7. Día de la Independencia (4 de julio)
-    add_observed(date(year, 7, 4), "Día de la Independencia (4 de Julio)")
-
-    # 8. Labor Day (primer lunes de septiembre)
-    first_mon_sep = 1 + (7 - date(year, 9, 1).weekday()) % 7
-    if date(year, 9, 1).weekday() == 0:
-        first_mon_sep = 1
-    holidays[date(year, 9, first_mon_sep)] = "Labor Day"
-
-    # 9. Acción de Gracias (4º jueves de noviembre)
-    first_thu_nov = 1 + (3 - date(year, 11, 1).weekday()) % 7
-    holidays[date(year, 11, first_thu_nov + 21)] = "Acción de Gracias (Thanksgiving)"
-
-    # 10. Navidad (25 de diciembre)
-    add_observed(date(year, 12, 25), "Navidad")
-
-    return holidays
+from aegis_quant.tax.spanish_tax_engine import ECBExchangeRateProvider
 
 
 class LiveBotController:
@@ -221,178 +134,13 @@ class LiveBotController:
         }
 
     # -------------------------------------------------------------------------
-    # GESTIÓN HORARIA Y DESFASE DST (ESPAÑA VS WALL STREET)
+    # GESTIÓN HORARIA Y CALENDARIO NYSE (DELEGADO A nyse_calendar.py)
     # -------------------------------------------------------------------------
 
-    @staticmethod
-    def get_time_info(target_ny_time: str = "15:55") -> dict[str, Any]:
-        """
-        Calcula metadatos horarios sincronizados entre Wall Street (New York) y España (Madrid).
-        Detecta y solventa automáticamente los desfases estacionales de cambio de hora (DST).
-        """
-        try:
-            now_ny = datetime.now(ZoneInfo("America/New_York"))
-            now_madrid = datetime.now(ZoneInfo("Europe/Madrid"))
-        except Exception:
-            now_ny = datetime.now()
-            now_madrid = datetime.now()
-
-        try:
-            ny_h, ny_m = map(int, target_ny_time.split(":"))
-            today_ny = now_ny.date()
-            sched_dt_ny = datetime(
-                today_ny.year,
-                today_ny.month,
-                today_ny.day,
-                ny_h,
-                ny_m,
-                tzinfo=ZoneInfo("America/New_York"),
-            )
-            sched_dt_madrid = sched_dt_ny.astimezone(ZoneInfo("Europe/Madrid"))
-            madrid_scheduled_hhmm = sched_dt_madrid.strftime("%H:%M")
-            madrid_tz_abbr = sched_dt_madrid.strftime("%Z")
-        except Exception:
-            madrid_scheduled_hhmm = "21:55"
-            madrid_tz_abbr = "CET"
-
-        # Cálculo de diferencia de husos horarios
-        offset_ny = now_ny.utcoffset().total_seconds() / 3600.0 if now_ny.utcoffset() else -5.0
-        offset_madrid = now_madrid.utcoffset().total_seconds() / 3600.0 if now_madrid.utcoffset() else 1.0
-        diff_hours = int(round(offset_madrid - offset_ny))
-        is_dst_mismatch = diff_hours != 6
-
-        is_open, market_status_desc = LiveBotController.is_market_open_now(now_ny)
-
-        return {
-            "ny_time": now_ny.strftime("%Y-%m-%d %H:%M:%S %Z"),
-            "madrid_time": now_madrid.strftime("%Y-%m-%d %H:%M:%S %Z"),
-            "schedule_time_ny": f"{target_ny_time} {now_ny.strftime('%Z')}",
-            "schedule_time_madrid": f"{madrid_scheduled_hhmm} {madrid_tz_abbr}",
-            "time_diff_hours": diff_hours,
-            "is_dst_mismatch": is_dst_mismatch,
-            "is_market_open": is_open,
-            "market_status_desc": market_status_desc,
-            "mismatch_notice": (
-                f"Desfase estacional activo ({diff_hours}h de diferencia en vez de 6h). "
-                f"Wall Street cierra hoy a las {madrid_scheduled_hhmm} {madrid_tz_abbr} en España."
-                if is_dst_mismatch
-                else ""
-            ),
-        }
-
-    @staticmethod
-    def is_market_open_now(now_ny: datetime | None = None) -> tuple[bool, str]:
-        """
-        Determina con precisión al minuto si la sesión regular de Wall Street (NYSE/Nasdaq)
-        está actualmente abierta:
-        - Lunes a viernes
-        - No es festivo oficial NYSE
-        - Entre las 09:30:00 y las 16:00:00 hora de Nueva York (America/New_York).
-        """
-        if now_ny is None:
-            try:
-                now_ny = datetime.now(ZoneInfo("America/New_York"))
-            except Exception:
-                now_ny = datetime.now()
-
-        today_date = now_ny.date() if isinstance(now_ny, datetime) else now_ny
-        weekday = today_date.weekday()
-
-        if weekday == 5:
-            return False, "Mercado cerrado: Fin de semana (Sábado). Wall Street inactivo."
-        if weekday == 6:
-            return False, "Mercado cerrado: Fin de semana (Domingo). Wall Street inactivo."
-
-        holidays = get_nyse_holidays(today_date.year)
-        if today_date in holidays:
-            return False, f"Mercado cerrado: Festivo oficial en Wall Street ({holidays[today_date]})."
-
-        if isinstance(now_ny, datetime):
-            hhmm = now_ny.hour * 60 + now_ny.minute
-            open_mm = 9 * 60 + 30  # 09:30 ET
-            close_mm = 16 * 60  # 16:00 ET
-            if hhmm < open_mm:
-                return False, "Mercado cerrado: Pre-apertura (abre a las 09:30 NY)."
-            if hhmm >= close_mm:
-                return False, "Mercado cerrado: Fuera de sesión regular (cerró a las 16:00 NY)."
-
-        return True, "Mercado abierto: Sesión regular activa en Wall Street."
-
-    @staticmethod
-    def get_market_session_status(now_ny: datetime | None = None) -> tuple[bool, str]:
-        """
-        Devuelve (is_closed: bool, reason: str).
-        Determina si el mercado estadounidense (NYSE/Nasdaq) está cerrado hoy
-        por fin de semana (sábado/domingo) o festivo oficial en Wall Street.
-        """
-        if now_ny is None:
-            try:
-                now_ny = datetime.now(ZoneInfo("America/New_York"))
-            except Exception:
-                now_ny = datetime.now()
-
-        today_date = now_ny.date() if isinstance(now_ny, datetime) else now_ny
-        weekday = today_date.weekday()
-
-        if weekday == 5:
-            return True, "Mercado cerrado: Fin de semana (Sábado). Wall Street inactivo."
-        if weekday == 6:
-            return True, "Mercado cerrado: Fin de semana (Domingo). Wall Street inactivo."
-
-        holidays = get_nyse_holidays(today_date.year)
-        if today_date in holidays:
-            return True, f"Mercado cerrado: Festivo oficial en Wall Street ({holidays[today_date]})."
-
-        return False, "Mercado abierto: Sesión de negociación activa."
-
-    @staticmethod
-    def _parse_hhmm_minutes(hhmm_str: str, default_mm: int) -> int:
-        """Convierte 'HH:MM' a minutos desde medianoche con fallback seguro."""
-        try:
-            h, m = map(int, hhmm_str.strip().split(":"))
-            return h * 60 + m
-        except Exception:
-            return default_mm
-
-    @staticmethod
-    def is_sentinel_window_now(
-        now_ny: datetime | None = None,
-        start_ny: str = "09:45",
-        end_ny: str = "15:40",
-    ) -> tuple[bool, str]:
-        """
-        Determina si el Reloj 2 (Centinela Silencioso de Riesgo Intradía) debe vigilar stops:
-        - Lunes a viernes en sesión bursátil activa (no festivos NYSE).
-        - Entre `start_ny` (09:45 NY, tras disipar el ruido de subasta de apertura 09:30–09:44)
-          y `end_ny` (15:40 NY, cediendo el cierre al Reloj Principal de Alfa a las 15:55 NY).
-        """
-        if now_ny is None:
-            try:
-                now_ny = datetime.now(ZoneInfo("America/New_York"))
-            except Exception:
-                now_ny = datetime.now()
-
-        is_closed, closed_reason = LiveBotController.get_market_session_status(now_ny)
-        if is_closed:
-            return False, closed_reason
-
-        if not isinstance(now_ny, datetime):
-            return False, "Fecha sin marca horaria para evaluación intradía."
-
-        curr_mm = now_ny.hour * 60 + now_ny.minute
-        start_mm = LiveBotController._parse_hhmm_minutes(start_ny, 9 * 60 + 45)
-        end_mm = LiveBotController._parse_hhmm_minutes(end_ny, 15 * 60 + 40)
-
-        if curr_mm < 9 * 60 + 30:
-            return False, "Pre-apertura NY: Centinela en espera de sesión regular."
-        if curr_mm < start_mm:
-            return False, f"Filtro ruido de apertura activo (inicia a las {start_ny} NY)."
-        if curr_mm > end_mm:
-            if curr_mm < 16 * 60:
-                return False, "Ventana cedida al Reloj Principal de Alfa (15:55 NY)."
-            return False, "Sesión regular cerrada (>16:00 NY)."
-
-        return True, f"Guardia intradía activa ({start_ny}–{end_ny} NY)."
+    get_time_info = staticmethod(get_time_info)
+    is_market_open_now = staticmethod(is_market_open_now)
+    get_market_session_status = staticmethod(get_market_session_status)
+    is_sentinel_window_now = staticmethod(is_sentinel_window_now)
 
     def _check_scheduled_clocks(self, cfg: dict[str, Any], now_ny: datetime) -> None:
         """Evalúa el Doble Contador: Reloj 1 (Alfa 15:55 NY) y Reloj 2 (Centinela Intradía)."""
@@ -837,114 +585,14 @@ class LiveBotController:
         return self._evaluate_live_engine(refresh_remote=refresh_remote)
 
     # -------------------------------------------------------------------------
-    # CONSTRUCCIÓN DE NOTIFICACIONES MÓVILES ENRIQUECIDAS
+    # CONSTRUCCIÓN DE NOTIFICACIONES (DELEGADO A alert_formatters.py)
     # -------------------------------------------------------------------------
 
-    @staticmethod
-    def _format_pulse_section(pulse: dict[str, Any]) -> list[str]:
-        lines = ["", "📊 <b>PULSO DEL MERCADO HOY:</b>"]
-        for sym in ["SPY", "QQQ"]:
-            if sym in pulse:
-                p = pulse[sym]
-                chg = p.get("change_pct", 0.0)
-                sign = "+" if chg >= 0 else ""
-                lines.append(f"• <b>{sym}</b>: {_format_currency_signal(float(p['price']))} ({sign}{chg:.2f}%)")
-
-        vix = pulse.get("VIX", {}).get("price")
-        vix3m = pulse.get("VIX3M", {}).get("price")
-        if vix and vix3m:
-            vts_ratio = round(vix / vix3m, 3)
-            vts_state = "Contango (Alcista)" if vts_ratio < 1.0 else "Backwardation (Pánico/Cobertura)"
-            lines.append(f"• <b>VIX</b>: {vix:.2f} | <b>VIX3M</b>: {vix3m:.2f} | Ratio: {vts_ratio:.3f} ({vts_state})")
-        return lines
-
-    @staticmethod
-    def _format_positions_section(positions: list[dict[str, Any]]) -> list[str]:
-        lines = ["", "🎯 <b>POSICIONES ACTIVAS:</b>"]
-        if positions:
-            for pos in positions:
-                sym = pos.get("broker_symbol", pos.get("internal_symbol"))
-                w = float(pos.get("weight_pct", 0.0))
-                mkt_val = float(pos.get("market_value_usd", 0.0))
-                pnl = float(pos.get("unrealized_pnl_usd", 0.0))
-                lines.append(
-                    f"• {sym} ({w:.1f}%): {_format_currency_signal(mkt_val)} (P&L: {_format_currency_signal(pnl, is_pnl=True)})"
-                )
-        else:
-            lines.append("• 100% en Efectivo / Sin posiciones abiertas.")
-        return lines
-
-    @staticmethod
-    def _format_orders_section(orders: list[dict[str, Any]], direct_reason: str | None) -> list[str]:
-        lines = []
-        if orders:
-            lines.append(f"⚡ <b>ÓRDENES EJECUTADAS HOY ({len(orders)}):</b>")
-            for o in orders:
-                notional = float(o.get("notional_usd", 0.0))
-                lines.append(
-                    f"- <b>{o['side']} {o['symbol']}</b>: {_format_currency_signal(notional)} ({o.get('motor', 'CORE')})"
-                )
-        else:
-            reason_txt = direct_reason or "Sin rotación necesaria. Cartera alineada al régimen."
-            lines.append(f"⚡ <b>OPERATIVA HOY:</b> {reason_txt}")
-        return lines
-
-    @staticmethod
-    def _build_closed_trade_notification(
-        order: dict[str, Any],
-        total_equity: float,
-        fx_rate: float,
-    ) -> str:
-        """Construye una notificación enriquecida con emoji 🟢/🔴 al cerrar una operación."""
-        pnl_usd = float(order.get("realized_pnl_usd", 0.0))
-        pnl_pct = float(order.get("realized_pnl_pct", 0.0))
-        is_profit = pnl_usd >= 0.0
-        emoji = "🟢" if is_profit else "🔴"
-        status_header = "OPERACIÓN CERRADA EN BENEFICIO" if is_profit else "OPERACIÓN CERRADA CON STOP LOSS / PÉRDIDA"
-
-        sym = order.get("symbol", "SPY")
-        ucits_meta = map_to_ucits_metadata(sym)
-        ucits_ticker = ucits_meta.get("primary_ucits", sym)
-        isin = ucits_meta.get("isin", "")
-
-        motor = order.get("motor", "TACTICAL")
-        entry_px = float(order.get("entry_price", order.get("price", 0.0)))
-        exit_px = float(order.get("exit_price", order.get("price", 0.0)))
-        opened_at = str(order.get("opened_at", "N/D"))
-        closed_at = str(order.get("closed_at", order.get("time", "N/D")))
-
-        duration_days = 1
-        try:
-            d1 = datetime.strptime(opened_at[:10], "%Y-%m-%d")
-            d2 = datetime.strptime(closed_at[:10], "%Y-%m-%d")
-            duration_days = max(1, (d2 - d1).days)
-        except Exception:
-            pass
-
-        pnl_eur = pnl_usd / fx_rate if fx_rate > 0 else pnl_usd
-        pnl_str = f"+${pnl_usd:,.2f}" if pnl_usd >= 0 else f"-${abs(pnl_usd):,.2f}"
-        pnl_eur_str = f"+{pnl_eur:,.2f} €" if pnl_eur >= 0 else f"-{abs(pnl_eur):,.2f} €"
-        sign = "+" if pnl_usd >= 0 else ""
-        reason = order.get("reason", "Cierre de posición por objetivo / rotación")
-
-        lines = [
-            f"{emoji} <b>{status_header}</b>",
-            "━━━━━━━━━━━━━━━━━━━━",
-            f"• <b>Motor:</b> {motor}",
-            f"• <b>Activo:</b> {sym} [{ucits_ticker} · {isin}]",
-            f"• <b>Apertura:</b> {opened_at[:10]} @ ${entry_px:,.2f}",
-            f"• <b>Cierre:</b>   {closed_at[:10]} @ ${exit_px:,.2f} ({duration_days} días de operativa)",
-            "",
-            "📊 <b>RESULTADO FINANCIERO:</b>",
-            f"• <b>Rentabilidad:</b> {sign}{pnl_pct:.2f}%",
-            f"• <b>Impacto Neto:</b> {pnl_str} ({pnl_eur_str} al cambio BCE)",
-            f"• <b>Motivo de Salida:</b> {reason}",
-            "",
-            "💼 <b>ESTADO DE CARTERA:</b>",
-            f"• Capital Total: {_format_currency_signal(total_equity)}",
-            "• Destino: Capital liberado y reintegrado al balance",
-        ]
-        return "\n".join(lines)
+    _format_currency_signal = staticmethod(_format_currency_signal)
+    _format_pulse_section = staticmethod(format_pulse_section)
+    _format_positions_section = staticmethod(format_positions_section)
+    _format_orders_section = staticmethod(format_orders_section)
+    _build_closed_trade_notification = staticmethod(build_closed_trade_notification)
 
     def _build_notification_message(
         self,

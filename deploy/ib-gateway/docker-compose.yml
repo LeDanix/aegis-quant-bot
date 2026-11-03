@@ -11,7 +11,13 @@ services:
       # Nota técnica: la imagen gnzsnz/ib-gateway expone socat internamente en 4004 (Paper) y 4003 (Live).
       - "127.0.0.1:4002:4004"
       - "127.0.0.1:4001:4003"
-      - "127.0.0.1:5900:5900"
+      # Puerto VNC (desactivado por seguridad en producción; descomentar solo si se requiere inspección GUI)
+      # - "127.0.0.1:5900:5900"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
     volumes:
       - ibgateway_settings:/home/ibgateway/Jts
     ulimits:

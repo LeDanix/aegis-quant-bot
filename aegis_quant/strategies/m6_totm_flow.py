@@ -28,31 +28,32 @@ Execution Parameters:
 import calendar
 from datetime import date, timedelta
 
+from aegis_quant.live.nyse_calendar import is_nyse_holiday
 from aegis_quant.models.market_models import ClosedTrade, EnrichedBar, TradeSignal
 from aegis_quant.strategies.base import BaseStrategy
 
 
 def business_days_remaining_in_month(iso_date: str) -> int:
-    """Returns weekday sessions (Mon-Fri) strictly remaining after `iso_date` in the same month."""
+    """Returns trading sessions strictly remaining after `iso_date` in the same month (excluding weekends and NYSE holidays)."""
     d = date.fromisoformat(iso_date)
     last_day = calendar.monthrange(d.year, d.month)[1]
     rem = 0
     cur = d + timedelta(days=1)
     end = date(d.year, d.month, last_day)
     while cur <= end:
-        if cur.weekday() < 5:
+        if cur.weekday() < 5 and not is_nyse_holiday(cur)[0]:
             rem += 1
         cur += timedelta(days=1)
     return rem
 
 
 def business_day_index_in_month(iso_date: str) -> int:
-    """Returns the 1-based weekday index (Mon-Fri) within `iso_date`'s calendar month."""
+    """Returns the 1-based trading session index within `iso_date`'s calendar month (excluding weekends and NYSE holidays)."""
     d = date.fromisoformat(iso_date)
     idx = 0
     cur = date(d.year, d.month, 1)
     while cur <= d:
-        if cur.weekday() < 5:
+        if cur.weekday() < 5 and not is_nyse_holiday(cur)[0]:
             idx += 1
         cur += timedelta(days=1)
     return idx
