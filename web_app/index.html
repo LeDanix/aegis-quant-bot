@@ -51,17 +51,10 @@
       <div class="flex items-center gap-3 sm:gap-6 min-w-0">
         <!-- Identidad -->
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="h-9 px-3 shrink-0 rounded-lg bg-brand-700 text-white flex items-center gap-2 font-mono font-bold text-sm shadow-xs select-none">
-            <span class="tracking-wide">AQ</span>
-            <span class="w-0.5 h-3.5 bg-brand-500/80 rounded-full"></span>
-            <span class="font-sans font-bold text-sm sm:text-base tracking-tight text-white">Aegis-Quant</span>
-          </div>
+          <img src="/static/icon.svg" alt="Aegis-Quant" class="w-9 h-9 shrink-0 rounded-lg shadow-xs select-none" />
           <div class="min-w-0">
-            <p class="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate font-medium">Modo 3 Élite 6M + VTS</p>
-            <div class="flex sm:hidden items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-              <span id="hdr-mobile-dot" class="w-1.5 h-1.5 rounded-full bg-brand-600 shrink-0"></span>
-              <span id="hdr-mobile-status" class="truncate">Conectando...</span>
-            </div>
+            <h1 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">Aegis-Quant</h1>
+            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate font-medium">Modo 3 Élite 6M + VTS</p>
           </div>
         </div>
 
@@ -171,42 +164,51 @@
 
       <!-- [INICIO] BARRA DE ESTADO, MANDOS Y DESPLEGABLES DE SIMULACIÓN / EMERGENCIA -->
       <div data-mobile-group="inicio" class="panel p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div class="space-y-1.5">
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span id="pt-bot-status-badge" class="px-2.5 py-0.5 rounded text-xs font-semibold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 font-mono">
-                ACTIVO
-              </span>
-              <span id="pt-mode-badge" class="px-2.5 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                100% Automático
-              </span>
-              <span id="pt-broker-badge" class="px-2.5 py-0.5 rounded text-xs font-mono bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                IBKR Paper (UCITS)
-              </span>
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div class="space-y-2.5 min-w-0 flex-1">
+
+            <!-- FILA 1: PÍLDORAS DE ESTADO UNIFICADAS (GRID 3 COLS UNIFORME EN MÓVIL Y ESCRITORIO) -->
+            <div class="grid grid-cols-3 gap-2">
+              <div id="pt-bot-status-badge" class="h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center truncate transition">
+                <span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span>
+                <span class="truncate">Activo</span>
+              </div>
+              <div id="pt-mode-badge" class="h-8 px-2 rounded-md text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition">
+                <span class="truncate">100% Automático</span>
+              </div>
+              <div id="pt-broker-badge" class="h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition">
+                <span class="truncate">IBKR Paper</span>
+              </div>
             </div>
 
-            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-mono" id="pt-connection-msg">
-              <span class="inline-block w-2 h-2 rounded-full bg-brand-600 mr-1.5 align-middle"></span><span>Conectando a bróker...</span>
-            </p>
+            <!-- FILA 2: TELEMETRÍA DE CONEXIÓN Y RELOJES -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="h-7 px-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between min-w-0 font-mono text-[11px]">
+                <div class="flex items-center gap-1.5 truncate" id="pt-connection-msg">
+                  <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+                  <span class="truncate text-slate-700 dark:text-slate-300">Conectado a IBKR Paper (DUR328064)</span>
+                </div>
+                <span class="text-slate-400 dark:text-slate-500 shrink-0 pl-2 text-[10px] tabular-nums" id="pt-last-scan">--</span>
+              </div>
 
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-              <span>Última sincronización: <span id="pt-last-scan" class="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">--</span></span>
-              <span class="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
-              <span id="pt-sentinel-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
-                Centinela (15m)
-              </span>
-              <span id="pt-dst-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition-colors" title="Estado de Wall Street">
-                ○ Cerrado (Wall St)
-              </span>
+              <div class="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                <div id="pt-dst-badge" class="h-7 px-2 rounded-md font-bold flex items-center justify-center text-center truncate bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition" title="Estado de la sesión de Wall Street">
+                  ○ Cerrado (Wall St)
+                </div>
+                <div id="pt-sentinel-badge" class="h-7 px-2 rounded-md font-semibold flex items-center justify-center text-center truncate bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
+                  Centinela (15m)
+                </div>
+              </div>
             </div>
+
           </div>
 
-          <!-- MANDOS OPERATIVOS PRINCIPALES (SEGUROS · SIN EJECUCIÓN ACCIDENTAL INTRADÍA) -->
-          <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
-            <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition">
+          <!-- MANDOS OPERATIVOS PRINCIPALES (GRID 2 COLS EN MÓVIL, FLEX EN ESCRITORIO) -->
+          <div class="grid grid-cols-2 lg:flex lg:flex-col lg:items-stretch gap-2 shrink-0 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
+            <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center">
               Actualizar Datos
             </button>
-            <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="touch-target px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition">
+            <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center">
               Pausar Bot
             </button>
           </div>
@@ -1705,6 +1707,102 @@
           Cerrar
         </button>
         <div id="sem-actions" class="flex items-center gap-2"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL DETALLE DE OPERACIÓN / SEÑAL TÁCTICA                             -->
+  <!-- ======================================================================= -->
+  <div id="tactical-detail-modal" class="fixed inset-0 z-50 bg-black/60 hidden items-center justify-center p-2 sm:p-4 overflow-y-auto" onclick="if(event.target===this) closeTacticalDetailModal()">
+    <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl text-xs overflow-hidden">
+
+      <!-- CABECERA DE LA FICHA -->
+      <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="tdm-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">--</span>
+            <span id="tdm-direction" class="px-2 py-0.5 rounded text-xs font-mono font-bold border border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">LONG</span>
+            <h3 id="tdm-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">Detalle de Operativa</h3>
+          </div>
+          <p id="tdm-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">Detalle operativo del motor táctico</p>
+        </div>
+        <button onclick="closeTacticalDetailModal()" type="button" aria-label="Cerrar ficha" class="touch-target p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-lg font-bold leading-none">&times;</button>
+      </div>
+
+      <!-- CUERPO DESPLAZABLE -->
+      <div class="p-4 sm:p-6 overflow-y-auto space-y-4">
+
+        <!-- 1. MÉTRICAS PRINCIPALES DE CAPITAL Y PRECIO (4 COLUMNAS) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono tabular-nums text-xs">
+          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-400 font-sans block font-medium">Asignación / Peso</span>
+            <span id="tdm-weight" class="text-sm font-bold text-slate-900 dark:text-slate-100 block mt-0.5">--</span>
+            <span id="tdm-shares-est" class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block mt-0.5 truncate">--</span>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-400 font-sans block font-medium">Precio Entrada</span>
+            <span id="tdm-entry-price" class="text-sm font-bold text-slate-900 dark:text-slate-100 block mt-0.5">--</span>
+            <span id="tdm-entry-date" class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block mt-0.5 truncate">--</span>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-400 font-sans block font-medium">Precio Actual</span>
+            <span id="tdm-current-price" class="text-sm font-bold text-slate-900 dark:text-slate-100 block mt-0.5">--</span>
+            <span id="tdm-days-held" class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block mt-0.5 truncate">--</span>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <span class="text-[10px] text-slate-400 font-sans block font-medium">Rentabilidad Latente</span>
+            <span id="tdm-unrealized-pnl" class="text-sm font-bold block mt-0.5">--</span>
+            <span id="tdm-pnl-status" class="text-[10px] font-sans block mt-0.5 truncate">--</span>
+          </div>
+        </div>
+
+        <!-- 2. GESTIÓN DE RIESGO Y CENTINELA INTRADÍA -->
+        <div class="panel p-4 space-y-2.5 bg-slate-50/70 dark:bg-slate-800/50">
+          <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+            <span>Gestión de Riesgo y Protección Centinela</span>
+            <span id="tdm-sentinel-status" class="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-brand-100 dark:bg-brand-900 text-brand-800 dark:text-brand-200">Vigilado por Reloj 2</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono tabular-nums">
+            <div class="space-y-1">
+              <div class="flex justify-between text-slate-600 dark:text-slate-300">
+                <span>Nivel de Stop Loss:</span>
+                <span id="tdm-stop-price" class="font-bold text-red-600 dark:text-red-400">--</span>
+              </div>
+              <div class="flex justify-between text-slate-600 dark:text-slate-300">
+                <span>Distancia al Stop:</span>
+                <span id="tdm-stop-dist" class="font-bold">--</span>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-slate-600 dark:text-slate-300">
+                <span>Contrato UCITS (IBKR):</span>
+                <span id="tdm-ucits-contract" class="font-bold text-slate-800 dark:text-slate-200">--</span>
+              </div>
+              <div class="flex justify-between text-slate-600 dark:text-slate-300">
+                <span>Mercado de Ejecución:</span>
+                <span class="font-bold text-slate-800 dark:text-slate-200">Tradegate (TGATE)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. FUNDAMENTO CUANTITATIVO Y SEÑAL ALGORÍTMICA -->
+        <div class="panel p-4 space-y-2 bg-slate-50/70 dark:bg-slate-800/50">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Fundamento Cuantitativo y Regla Disparadora
+          </div>
+          <p id="tdm-reason" class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed font-sans"></p>
+        </div>
+
+      </div>
+
+      <!-- PIE DE MODAL CON BOTÓN DE CIERRE -->
+      <div class="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+        <button onclick="closeTacticalDetailModal()" type="button" class="touch-target px-4 py-2 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition">
+          Cerrar
+        </button>
       </div>
 
     </div>

@@ -254,6 +254,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Escape') {
       closeDesktopNavMenu();
       closeMotorDetailModal();
+      closeTacticalDetailModal();
       closeEngineConfirmModal();
       closeDestructiveConfirmModal();
       closeConfigModal();
@@ -3434,13 +3435,13 @@ function updateScheduleAndDstUI(data, cfg) {
 
     if (isMarketOpen) {
       // MERCADO ABIERTO -> CUADRO EN VERDE
-      dstBadge.textContent = '● Abierto (Wall St)';
-      dstBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-xs transition-colors';
+      dstBadge.innerHTML = '<span class="truncate">● Abierto (Wall St)</span>';
+      dstBadge.className = 'h-7 px-2 rounded-md text-[11px] font-mono font-bold flex items-center justify-center text-center truncate bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-xs transition';
       dstBadge.title = `Wall Street ABIERTO (09:30 a 16:00 ${nyName}). Desfase: ${diffHours}h (${nyName}/${madName}).`;
     } else {
       // MERCADO CERRADO -> CUADRO EN AMARILLO
-      dstBadge.textContent = '○ Cerrado (Wall St)';
-      dstBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition-colors';
+      dstBadge.innerHTML = '<span class="truncate">○ Cerrado (Wall St)</span>';
+      dstBadge.className = 'h-7 px-2 rounded-md text-[11px] font-mono font-semibold flex items-center justify-center text-center truncate bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-xs transition';
       const reasonDesc = data?.market_status_desc || data?.time_info?.market_status_desc || `Mercado fuera de sesión regular (09:30 a 16:00 ${nyName}).`;
       dstBadge.title = `${reasonDesc} Desfase: ${diffHours}h (${nyName}/${madName}).`;
     }
@@ -3457,17 +3458,17 @@ function updateScheduleAndDstUI(data, cfg) {
     const lastChk = sent.last_check?.ny_time ? ` · Chequeo ${sent.last_check.ny_time} NY (${sent.last_check.result || 'OK'})` : '';
 
     if (!enabled) {
-      sentinelBadge.textContent = 'Centinela Pausado';
-      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700';
+      sentinelBadge.innerHTML = '<span class="truncate">Centinela Pausado</span>';
+      sentinelBadge.className = 'h-7 px-2 rounded-md text-[11px] font-mono font-semibold flex items-center justify-center text-center truncate bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700 transition';
       sentinelBadge.title = 'Reloj 2 desactivado manualmente.';
     } else if (sent.in_window) {
       const protTxt = protCount > 0 ? ` (${protCount})` : '';
-      sentinelBadge.textContent = `● Centinela Activo (${interval}m)${protTxt}`;
-      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
+      sentinelBadge.innerHTML = `<span class="truncate">● Centinela Activo${protTxt}</span>`;
+      sentinelBadge.className = 'h-7 px-2 rounded-md text-[11px] font-mono font-bold flex items-center justify-center text-center truncate bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
       sentinelBadge.title = `Reloj 2 activo cada ${interval} min entre ${winNy}${winMad}. Vigila stops ATR en silencio.${lastChk}`;
     } else {
-      sentinelBadge.textContent = `Centinela (${interval}m)`;
-      sentinelBadge.className = 'px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
+      sentinelBadge.innerHTML = `<span class="truncate">Centinela (${interval}m)</span>`;
+      sentinelBadge.className = 'h-7 px-2 rounded-md text-[11px] font-mono font-semibold flex items-center justify-center text-center truncate bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
       sentinelBadge.title = `Reloj 2 armado (${winNy}${winMad}): ${sent.status_desc || 'En espera de ventana intradía.'}${lastChk}`;
     }
   }
@@ -3537,9 +3538,9 @@ function renderTacticalEnginesCard(data, cfg) {
           <span>Posiciones Tácticas Abiertas</span>
           <span class="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300">${openTrades.length} ${openTrades.length === 1 ? 'activa' : 'activas'}</span>
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           ${openTrades
-            .map((t) => {
+            .map((t, idx) => {
               const meta = getEngineMeta(t.engine_id);
               const ret = Number(t.unrealized_ret_pct || 0);
               const retCls = ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400';
@@ -3548,23 +3549,21 @@ function renderTacticalEnginesCard(data, cfg) {
                 ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
                 : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800';
               return `
-                <div class="p-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 space-y-1.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
-                      <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
-                    </div>
-                    <div class="flex items-center gap-2.5 font-mono tabular-nums text-xs">
-                      <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
-                      <span class="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-slate-200">${Number(t.weight_pct || 0).toFixed(1)}% peso</span>
-                    </div>
+                <div onclick="openTacticalDetailModal('trade', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/80 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2.5">
+                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
+                    <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
+                    <span class="hidden sm:inline-block text-xs text-slate-500 dark:text-slate-400 truncate max-w-[130px]">${escHtml(meta.name)}</span>
                   </div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    <span>Entrada: $${Number(t.entry_price || 0).toFixed(2)} -> Actual: $${Number(t.current_price || 0).toFixed(2)}${Number(t.stop_price || 0) > 0 ? ` · Stop Centinela: $${Number(t.stop_price).toFixed(2)}` : ''}</span>
-                    <span>${t.days_held ?? 0}d en cartera (${escHtml(t.entry_date || '--')})</span>
+                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
+                    <span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 text-[11px]">${Number(t.weight_pct || 0).toFixed(1)}%</span>
+                    <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
+                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-400 flex items-center gap-0.5 ml-0.5 sm:ml-1">
+                      <span>Detalle</span>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </span>
                   </div>
-                  ${t.reason ? `<p class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">${escHtml(t.reason)}</p>` : ''}
                 </div>
               `;
             })
@@ -3577,7 +3576,7 @@ function renderTacticalEnginesCard(data, cfg) {
   if (signalsToday.length > 0) {
     const sigDate = signalsToday[0]?.date || '';
     const headerTitle = sigDate ? `Señales Disparadas (${sigDate})` : `Señales Disparadas (${signalsToday.length})`;
-    const divider = openTrades.length > 0 ? `<div class="border-t border-slate-200 dark:border-slate-700 my-3"></div>` : '';
+    const divider = openTrades.length > 0 ? '<div class="border-t border-slate-200 dark:border-slate-700 my-2.5"></div>' : '';
 
     sectionsHtml += `
       ${divider}
@@ -3586,33 +3585,33 @@ function renderTacticalEnginesCard(data, cfg) {
           <span>${headerTitle}</span>
           <span class="text-[10px] font-mono font-normal text-slate-500">${signalsToday.length} ${signalsToday.length === 1 ? 'señal' : 'señales'}</span>
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           ${signalsToday
-            .map((s) => {
+            .map((s, idx) => {
               const meta = getEngineMeta(s.engine_id);
               const confTxt = s.meta_confidence !== undefined && s.meta_confidence !== null
-                ? `Convicción ${Number(s.meta_confidence).toFixed(2)}x`
+                ? `${Number(s.meta_confidence).toFixed(2)}x`
                 : '';
               const isShort = s.direction === 'SHORT';
               const dirCls = isShort
                 ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
                 : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800';
               return `
-                <div class="p-3 rounded-md border border-brand-300 dark:border-brand-800 bg-brand-50/60 dark:bg-slate-800 space-y-1.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
-                      <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
-                      ${s.date ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">${escHtml(s.date)}</span>` : ''}
-                    </div>
-                    ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-700 text-white tabular-nums">${confTxt}</span>` : ''}
+                <div onclick="openTacticalDetailModal('signal', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-brand-200 dark:border-brand-800/80 bg-brand-50/40 hover:bg-brand-50/70 dark:bg-slate-800/80 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2.5">
+                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-mono font-bold shrink-0 ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
+                    <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
+                    ${s.date ? `<span class="hidden sm:inline-block text-[11px] font-mono text-slate-500 dark:text-slate-400">${escHtml(s.date)}</span>` : ''}
                   </div>
-                  <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                    <span>Precio Entrada: <b>$${Number(s.entry_price || 0).toFixed(2)}</b></span>
-                    ${s.stop_price != null ? `<span class="text-red-700 dark:text-red-400">Stop: <b>$${Number(s.stop_price).toFixed(2)}</b></span>` : ''}
+                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
+                    ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-700 text-white">${confTxt}</span>` : ''}
+                    <span class="text-slate-600 dark:text-slate-300 text-[11px]">$${Number(s.entry_price || 0).toFixed(2)}</span>
+                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-400 flex items-center gap-0.5 ml-0.5 sm:ml-1">
+                      <span>Detalle</span>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </span>
                   </div>
-                  ${s.reason ? `<p class="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">${escHtml(s.reason)}</p>` : ''}
                 </div>
               `;
             })
@@ -3623,6 +3622,147 @@ function renderTacticalEnginesCard(data, cfg) {
   }
 
   bodyEl.innerHTML = sectionsHtml;
+}
+
+// ============================================================================
+// MODAL DE DETALLE DE OPERACIÓN / SEÑAL TÁCTICA
+// ============================================================================
+const UCITS_CLIENT_MAP = {
+  SPY: { ticker: 'SPYL', isin: 'IE000XZSV718', name: 'SPDR S&P 500 UCITS ETF (Acc)', venue: 'Tradegate (TGATE)' },
+  QQQ: { ticker: 'XNAS', isin: 'IE00BMFKG444', name: 'Xtrackers Nasdaq 100 UCITS ETF (Acc)', venue: 'Tradegate (TGATE)' },
+  GLD: { ticker: 'PPFB', isin: 'IE00B4ND3602', name: 'iShares Physical Gold ETC', venue: 'Tradegate (TGATE)' },
+  TLT: { ticker: 'IUSV', isin: 'IE00BFM6TC58', name: 'iShares USD Treasury Bond 20+yr UCITS (Acc)', venue: 'Tradegate (TGATE)' },
+  USO: { ticker: 'OD7F', isin: 'GB00B15KXV33', name: 'WisdomTree WTI Crude Oil ETC', venue: 'Tradegate (TGATE)' },
+  ZS: { ticker: 'OD7Z', isin: 'GB00B15KY542', name: 'WisdomTree Soybeans ETC', venue: 'Tradegate (TGATE)' },
+  BTC: { ticker: 'BTCE', isin: 'DE000A27Z304', name: 'ETC Group Physical Bitcoin', venue: 'Tradegate (TGATE)' },
+  SHORT: { ticker: 'DXS3', isin: 'LU0322251520', name: 'Xtrackers S&P 500 Inverse Daily Swap (-1x)', venue: 'Tradegate (TGATE)' },
+};
+
+function openTacticalDetailModal(type, index) {
+  const modal = document.getElementById('tactical-detail-modal');
+  if (!modal) return;
+
+  let item = null;
+  if (type === 'trade') {
+    item = LAST_LIVE_STATUS?.tactical?.open_trades?.[index];
+  } else if (type === 'signal') {
+    item = LAST_LIVE_STATUS?.tactical?.signals_today?.[index];
+  }
+  if (!item) return;
+
+  const meta = getEngineMeta(item.engine_id);
+  const isShort = item.direction === 'SHORT';
+
+  // Cabecera
+  const tdmBadge = document.getElementById('tdm-badge');
+  if (tdmBadge) {
+    tdmBadge.textContent = meta.badge;
+    tdmBadge.className = `px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}`;
+  }
+
+  const tdmDir = document.getElementById('tdm-direction');
+  if (tdmDir) {
+    tdmDir.textContent = isShort ? 'SHORT' : 'LONG';
+    tdmDir.className = isShort
+      ? 'px-2 py-0.5 rounded text-xs font-mono font-bold border border-red-300 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200'
+      : 'px-2 py-0.5 rounded text-xs font-mono font-bold border border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200';
+  }
+
+  const tdmTitle = document.getElementById('tdm-title');
+  if (tdmTitle) {
+    tdmTitle.textContent = `${item.symbol} — ${meta.name || item.engine_name || 'Operación Táctica'}`;
+  }
+
+  const tdmSubtitle = document.getElementById('tdm-subtitle');
+  if (tdmSubtitle) {
+    tdmSubtitle.textContent = type === 'trade'
+      ? `Posición activa en cartera · ${item.days_held ?? 0} días en mercado (Entrada: ${item.entry_date || '--'})`
+      : `Señal algorítmica detectada (${item.date || 'Hoy'})${item.meta_confidence ? ` · Convicción ${Number(item.meta_confidence).toFixed(2)}x` : ''}`;
+  }
+
+  // 1. Métricas de Capital y Precio
+  const tdmWeight = document.getElementById('tdm-weight');
+  const tdmSharesEst = document.getElementById('tdm-shares-est');
+  if (tdmWeight) {
+    tdmWeight.textContent = item.weight_pct !== undefined ? `${Number(item.weight_pct).toFixed(1)}% peso` : (item.meta_confidence ? `${Number(item.meta_confidence).toFixed(2)}x convicción` : 'Planificado');
+  }
+  if (tdmSharesEst) {
+    tdmSharesEst.textContent = item.target_description || `Ticker base: ${item.symbol}`;
+  }
+
+  const tdmEntryPrice = document.getElementById('tdm-entry-price');
+  const tdmEntryDate = document.getElementById('tdm-entry-date');
+  if (tdmEntryPrice) tdmEntryPrice.textContent = `$${Number(item.entry_price || 0).toFixed(2)}`;
+  if (tdmEntryDate) tdmEntryDate.textContent = `Fecha: ${item.entry_date || item.date || '--'}`;
+
+  const tdmCurrentPrice = document.getElementById('tdm-current-price');
+  const tdmDaysHeld = document.getElementById('tdm-days-held');
+  if (tdmCurrentPrice) tdmCurrentPrice.textContent = `$${Number(item.current_price || item.entry_price || 0).toFixed(2)}`;
+  if (tdmDaysHeld) {
+    tdmDaysHeld.textContent = type === 'trade' ? `${item.days_held ?? 0}d transcurridos` : 'En espera de ejecución';
+  }
+
+  const tdmPnl = document.getElementById('tdm-unrealized-pnl');
+  const tdmPnlStatus = document.getElementById('tdm-pnl-status');
+  if (tdmPnl) {
+    if (type === 'trade') {
+      const ret = Number(item.unrealized_ret_pct || 0);
+      tdmPnl.textContent = fmtPct(ret);
+      tdmPnl.className = `text-sm font-bold block mt-0.5 ${ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'}`;
+      if (tdmPnlStatus) tdmPnlStatus.textContent = ret >= 0 ? 'Rentabilidad latente (+)' : 'En pérdida latente (-)';
+    } else {
+      tdmPnl.textContent = 'En espera';
+      tdmPnl.className = 'text-sm font-bold block mt-0.5 text-slate-500';
+      if (tdmPnlStatus) tdmPnlStatus.textContent = 'Pendiente de apertura';
+    }
+  }
+
+  // 2. Gestión de Riesgo y Centinela
+  const tdmStopPrice = document.getElementById('tdm-stop-price');
+  if (tdmStopPrice) {
+    tdmStopPrice.textContent = Number(item.stop_price || 0) > 0 ? `$${Number(item.stop_price).toFixed(2)}` : 'Sin stop fijo';
+  }
+
+  const tdmStopDist = document.getElementById('tdm-stop-dist');
+  if (tdmStopDist) {
+    const dist = item.stop_distance_pct !== undefined ? `${Number(item.stop_distance_pct).toFixed(2)}%` : '--';
+    tdmStopDist.textContent = `${dist} (Centinela ATR)`;
+    tdmStopDist.className = `font-bold ${Number(item.stop_distance_pct) <= 2.5 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-200'}`;
+  }
+
+  const tdmUcits = document.getElementById('tdm-ucits-contract');
+  if (tdmUcits) {
+    const ucitsKey = isShort ? 'SHORT' : (item.symbol || '').toUpperCase();
+    const spec = UCITS_CLIENT_MAP[ucitsKey] || UCITS_CLIENT_MAP[item.symbol] || null;
+    if (spec) {
+      tdmUcits.textContent = `${spec.ticker} (${spec.isin}) · ${spec.name}`;
+      tdmUcits.title = `Cotiza en EUR sobre ${spec.venue}`;
+    } else {
+      tdmUcits.textContent = `${item.symbol} (Acceso directo)`;
+    }
+  }
+
+  const tdmSentinelStatus = document.getElementById('tdm-sentinel-status');
+  if (tdmSentinelStatus) {
+    tdmSentinelStatus.textContent = type === 'trade' ? 'Protegido por Reloj 2 (15m)' : 'Se activará al abrir';
+  }
+
+  // 3. Fundamento Cuantitativo
+  const tdmReason = document.getElementById('tdm-reason');
+  if (tdmReason) {
+    tdmReason.textContent = item.reason || 'Señal cuantitativa generada por el motor de arbitraje estadístico de Aegis-Quant.';
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeTacticalDetailModal() {
+  const modal = document.getElementById('tactical-detail-modal');
+  if (modal) {
+    modal.classList.remove('flex');
+    modal.classList.add('hidden');
+  }
 }
 
 // ============================================================================
@@ -3647,8 +3787,8 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
 
 function formatBrokerProviderLabel(provider) {
   const p = String(provider || 'LOCAL_PAPER').toUpperCase();
-  if (p === 'IBKR_PAPER') return 'IBKR Paper (UCITS)';
-  if (p === 'IBKR_LIVE') return 'IBKR Real (UCITS)';
+  if (p === 'IBKR_PAPER') return 'IBKR Paper';
+  if (p === 'IBKR_LIVE') return 'IBKR Real';
   return 'Paper Local';
 }
 
@@ -3705,31 +3845,34 @@ function renderLiveControlCenter(data, populateForm = false) {
     hdrMobStatus.textContent = `${botRunning ? 'Activo' : 'Pausado'} · ${fmtAcct(totalEq)} (${fmtPct(totalRet)})`;
   }
 
-  // 2. Barra de Estado Operativo
+  // 2. Barra de Estado Operativo (Píldoras uniformes de altura fija)
   const statusBadge = document.getElementById('pt-bot-status-badge');
   const toggleBtn = document.getElementById('btn-toggle-bot');
   if (statusBadge && toggleBtn) {
     if (botRunning) {
-      statusBadge.textContent = 'ACTIVO';
-      statusBadge.className = 'px-2.5 py-0.5 rounded text-xs font-semibold bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800 font-mono';
+      statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span><span class="truncate">Activo</span>';
+      statusBadge.className = 'h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center truncate transition';
       toggleBtn.textContent = 'Pausar Bot';
-      toggleBtn.className = 'touch-target px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition';
+      toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition';
     } else {
-      statusBadge.textContent = 'PAUSADO';
-      statusBadge.className = 'px-2.5 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono';
+      statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span class="truncate">Pausado</span>';
+      statusBadge.className = 'h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-center truncate transition';
       toggleBtn.textContent = 'Reanudar Bot';
-      toggleBtn.className = 'touch-target px-3.5 py-2.5 sm:py-2 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition';
+      toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition';
     }
   }
 
   const modeBadge = document.getElementById('pt-mode-badge');
   if (modeBadge) {
-    modeBadge.textContent = cfg.execution_mode === 'AUTO_100' ? '100% Automático' : 'Modo Copiloto';
+    const isAuto = cfg.execution_mode === 'AUTO_100';
+    modeBadge.innerHTML = `<span class="truncate">${isAuto ? '100% Automático' : 'Modo Copiloto'}</span>`;
+    modeBadge.className = 'h-8 px-2 rounded-md text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition';
   }
 
   const brokerBadge = document.getElementById('pt-broker-badge');
   if (brokerBadge) {
-    brokerBadge.textContent = formatBrokerProviderLabel(cfg.broker_provider);
+    brokerBadge.innerHTML = `<span class="truncate">${formatBrokerProviderLabel(cfg.broker_provider)}</span>`;
+    brokerBadge.className = 'h-8 px-2 rounded-md text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center truncate transition';
   }
 
   const connMsg = document.getElementById('pt-connection-msg');
