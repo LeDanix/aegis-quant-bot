@@ -3529,16 +3529,16 @@ function renderTacticalEnginesCard(data, cfg) {
     return;
   }
 
-  let sectionsHtml = '<div class="max-w-3xl space-y-4">';
+  let sectionsHtml = '<div class="max-w-3xl space-y-3.5">';
 
   if (openTrades.length > 0) {
     sectionsHtml += `
       <div class="space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
           <span>Posiciones Tácticas Abiertas</span>
-          <span class="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300">${openTrades.length} ${openTrades.length === 1 ? 'activa' : 'activas'}</span>
+          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'activa' : 'activas'}</span>
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           ${openTrades
             .map((t, idx) => {
               const meta = getEngineMeta(t.engine_id);
@@ -3549,38 +3549,19 @@ function renderTacticalEnginesCard(data, cfg) {
                 ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
                 : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200 border border-brand-200 dark:border-brand-800';
               return `
-                <div onclick="openTacticalDetailModal('trade', ${idx})" role="button" tabindex="0" class="cursor-pointer p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
-                      <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
-                    </div>
-                    <div class="flex items-center gap-2 font-mono tabular-nums text-xs shrink-0">
-                      <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
-                      <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5">
-                        <span>Detalle</span>
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                      </span>
-                    </div>
+                <div onclick="openTacticalDetailModal('trade', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
+                    <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
                   </div>
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[11px] font-mono tabular-nums">
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Entrada</span>
-                      <span class="font-semibold text-slate-800 dark:text-slate-200">$${Number(t.entry_price || 0).toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Actual</span>
-                      <span class="font-semibold text-slate-800 dark:text-slate-200">$${Number(t.current_price || 0).toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Stop Centinela</span>
-                      <span class="font-semibold text-red-600 dark:text-red-400">${Number(t.stop_price || 0) > 0 ? `$${Number(t.stop_price).toFixed(2)}` : '--'}</span>
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Peso en Cartera</span>
-                      <span class="font-semibold text-slate-800 dark:text-slate-200">${Number(t.weight_pct || 0).toFixed(1)}% (${t.days_held ?? 0}d)</span>
-                    </div>
+                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 text-[11px]">${Number(t.weight_pct || 0).toFixed(0)}%</span>
+                    <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
+                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
+                      <span>Detalle</span>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </span>
                   </div>
                 </div>
               `;
@@ -3601,53 +3582,32 @@ function renderTacticalEnginesCard(data, cfg) {
       <div class="space-y-2">
         <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
           <span>${headerTitle}</span>
-          <span class="text-[10px] font-mono font-normal text-slate-500">${signalsToday.length} ${signalsToday.length === 1 ? 'señal' : 'señales'}</span>
+          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${signalsToday.length} ${signalsToday.length === 1 ? 'señal' : 'señales'}</span>
         </div>
-        <div class="space-y-2">
+        <div class="space-y-1.5">
           ${signalsToday
             .map((s, idx) => {
               const meta = getEngineMeta(s.engine_id);
               const confTxt = s.meta_confidence !== undefined && s.meta_confidence !== null
-                ? `${Number(s.meta_confidence).toFixed(2)}x`
+                ? `Convicción ${Number(s.meta_confidence).toFixed(2)}x`
                 : '';
               const isShort = s.direction === 'SHORT';
               const dirCls = isShort
                 ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
                 : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200 border border-brand-200 dark:border-brand-800';
               return `
-                <div onclick="openTacticalDetailModal('signal', ${idx})" role="button" tabindex="0" class="cursor-pointer p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                      <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
-                      <span class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
-                    </div>
-                    <div class="flex items-center gap-2 font-mono tabular-nums text-xs shrink-0">
-                      ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-700 text-white">${confTxt}</span>` : ''}
-                      <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5">
-                        <span>Detalle</span>
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                      </span>
-                    </div>
+                <div onclick="openTacticalDetailModal('signal', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
+                    <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
                   </div>
-                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[11px] font-mono tabular-nums">
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Precio Entrada</span>
-                      <span class="font-semibold text-slate-800 dark:text-slate-200">$${Number(s.entry_price || 0).toFixed(2)}</span>
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Stop Centinela</span>
-                      <span class="font-semibold text-red-600 dark:text-red-400">${s.stop_price != null ? `$${Number(s.stop_price).toFixed(2)}` : '--'}</span>
-                    </div>
-                    <div class="col-span-2 sm:col-span-1">
-                      <span class="text-[10px] text-slate-400 dark:text-slate-500 font-sans block">Fecha Señal</span>
-                      <span class="font-semibold text-slate-800 dark:text-slate-200">${escHtml(s.date || 'Hoy')}</span>
-                    </div>
-                    ${s.target_description ? `
-                      <div class="col-span-2 sm:col-span-3 pt-1 text-[11px] text-slate-600 dark:text-slate-300 font-sans">
-                        <span class="font-semibold text-slate-500 dark:text-slate-400">Objetivo:</span> ${escHtml(s.target_description)}
-                      </div>
-                    ` : ''}
+                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
+                    ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">${confTxt}</span>` : ''}
+                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
+                      <span>Detalle</span>
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </span>
                   </div>
                 </div>
               `;
@@ -3889,12 +3849,12 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (statusBadge && toggleBtn) {
     if (botRunning) {
       statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span><span>Activo</span>';
-      statusBadge.className = 'h-8 px-2 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center transition';
+      statusBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center transition';
       toggleBtn.textContent = 'Pausar Bot';
       toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition';
     } else {
       statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span>Pausado</span>';
-      statusBadge.className = 'h-8 px-2 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-center transition';
+      statusBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-center transition';
       toggleBtn.textContent = 'Reanudar Bot';
       toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition';
     }
@@ -3906,19 +3866,19 @@ function renderLiveControlCenter(data, populateForm = false) {
     modeBadge.innerHTML = isAuto
       ? '<span class="hidden sm:inline">100% </span><span>Automático</span>'
       : '<span>Modo Copiloto</span>';
-    modeBadge.className = 'h-8 px-1.5 sm:px-2 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
+    modeBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
   }
 
   const brokerBadge = document.getElementById('pt-broker-badge');
   if (brokerBadge) {
     brokerBadge.innerHTML = `<span>${formatBrokerProviderLabel(cfg.broker_provider)}</span>`;
-    brokerBadge.className = 'h-8 px-2 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
+    brokerBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
   }
 
   const connMsg = document.getElementById('pt-connection-msg');
   if (connMsg) {
     const dotCls = conn.ok ? 'bg-brand-600' : 'bg-amber-600';
-    connMsg.innerHTML = `<span class="inline-block w-2 h-2 rounded-full ${dotCls} mr-1.5 align-middle"></span><span>${escHtml(conn.message)}</span>`;
+    connMsg.innerHTML = `<span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span><span class="text-slate-700 dark:text-slate-300 truncate">${escHtml(conn.message)}</span>`;
   }
 
   const lastScan = document.getElementById('pt-last-scan');
