@@ -386,9 +386,9 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
             self.assertIsInstance(o["qty"], int)
             self.assertGreater(o["qty"], 0)
 
-        # Verificar techo 15% BTC (21BC @ 16.48 € -> floor(1500 / 16.48) = 91 títulos)
-        btc_ord = next(o for o in orders1 if o["symbol"] == "21BC")
-        self.assertEqual(btc_ord["qty"], 91)
+        # Verificar techo 15% BTC (BTCE @ 50.00 € -> floor(1500 / 50.00) = 30 títulos)
+        btc_ord = next(o for o in orders1 if o["symbol"] == "BTCE")
+        self.assertEqual(btc_ord["qty"], 30)
 
         # Verificar stop escalado a EUR en SPYL (~16.88 * 0.97 = 16.37 € y no $562.60)
         st1 = self.store.get_state()

@@ -109,11 +109,11 @@ IBKR_UCITS_EXECUTION_MAP: dict[str, UcitsInstrumentSpec] = {
     ),
     "BTC": UcitsInstrumentSpec(
         internal_symbol="BTC",
-        broker_symbol="21BC",
-        isin="CH1199067054",
-        yahoo_eur_ticker="21BC.DE",
-        issuer="21Shares Bitcoin Core ETP",
-        fallback_eur_price=16.48,
+        broker_symbol="BTCE",
+        isin="DE000A27Z304",
+        yahoo_eur_ticker="BTCE.DE",
+        issuer="ETC Group Physical Bitcoin",
+        fallback_eur_price=50.0,
     ),
     "SHORT_INVERSE": UcitsInstrumentSpec(
         internal_symbol="SPY",
