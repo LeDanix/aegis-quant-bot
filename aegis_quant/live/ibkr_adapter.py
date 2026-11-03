@@ -212,8 +212,17 @@ def _is_valid_price(val: Any) -> bool:
 def _round_to_tick(price: float, min_tick: float = 0.01) -> float:
     """Redondea un precio límite al tick mínimo exacto del mercado para evitar IBKR Error 110."""
     tick = min_tick if (min_tick and min_tick > 0.0) else 0.01
+    # En bolsas europeas de ETFs (Xetra, Gettex, Euronext), las tablas MiFID II (RTS 28)
+    # establecen ticks de 0.01 € para precios >= 5.0 € y de 0.001 € para >= 1.0 €.
+    # IBKR contractDetails devuelve minTick=0.0001 genérico que genera Error 110
+    # si se envían más de 2 decimales en activos de precio ordinario.
+    if price >= 5.0 and tick < 0.01:
+        tick = 0.01
+    elif price >= 1.0 and tick < 0.001:
+        tick = 0.001
+
     steps = round(price / tick)
-    decimals = max(2, min(6, int(round(-math.log10(tick))) + 1)) if tick < 1.0 else 2
+    decimals = 2 if tick >= 0.01 else (3 if tick >= 0.001 else 4)
     return round(steps * tick, decimals)
 
 
@@ -329,7 +338,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             },
         )()
 
-    def _build_limit_order(self, action: str, quantity: int, limit_price: float, client_oid: str) -> Any:
+    def _build_limit_order(
+        self, action: str, quantity: int, limit_price: float, client_oid: str, outside_rth: bool = True
+    ) -> Any:
         if ib_async is not None:
             return ib_async.LimitOrder(
                 action=action,
@@ -337,6 +348,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 lmtPrice=limit_price,
                 tif="DAY",
                 orderRef=client_oid,
+                outsideRth=outside_rth,
             )
         return type(
             "SimpleLimitOrder",
@@ -347,6 +359,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 "lmtPrice": limit_price,
                 "tif": "DAY",
                 "orderRef": client_oid,
+                "outsideRth": outside_rth,
             },
         )()
 
@@ -386,9 +399,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         self, ib: Any, spec: UcitsInstrumentSpec, cfg: dict[str, Any]
     ) -> tuple[Any | None, float]:
         """Califica un contrato UCITS en EUR por ISIN probando el venue preferido y fallbacks seguros."""
-        preferred = str(cfg.get("ibkr_exchange", "TGATE") or "TGATE").strip().upper()
+        preferred = str(cfg.get("ibkr_exchange", "GETTEX2") or "GETTEX2").strip().upper()
         venues: list[str] = []
-        for v in (preferred, "SMART", "IBIS"):
+        for v in (preferred, "GETTEX2", "GETTEX", "TGATE", "SMART", "IBIS2", "IBIS"):
             if v and v not in venues:
                 venues.append(v)
 
@@ -1040,11 +1053,38 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     ib_order = self._build_limit_order(ib_action, shares_to_send, lmt_px, client_oid)
                     trade = ib.placeOrder(ord_req["contract"], ib_order)
                     status_str = self._wait_for_trade_ack(ib, trade)
-                    if status_str in ("CANCELLED", "APICANCELLED", "INACTIVE"):
+
+                    # Auto-recuperación de Error 110 (Tick Size Inválido):
+                    if status_str in ("CANCELLED", "APICANCELLED") and any(
+                        getattr(l, "errorCode", 0) == 110
+                        or "minimum price variation" in str(getattr(l, "message", "")).lower()
+                        for l in getattr(trade, "log", [])
+                    ):
+                        safe_lmt_px = round(lmt_px, 2)
                         self.store.append_log(
-                            f"IBKR rechazó/canceló la orden {client_oid} ({spec.broker_symbol}): estado={status_str}.",
-                            "ERROR",
+                            f"Auto-recuperación por Error 110 en {spec.broker_symbol}: "
+                            f"reintentando con tick 0.01 € ({safe_lmt_px:.2f} €).",
+                            "WARN",
                         )
+                        retry_oid = f"{client_oid}-R1"
+                        retry_order = self._build_limit_order(ib_action, shares_to_send, safe_lmt_px, retry_oid)
+                        trade = ib.placeOrder(ord_req["contract"], retry_order)
+                        status_str = self._wait_for_trade_ack(ib, trade)
+                        if status_str not in ("CANCELLED", "APICANCELLED", "INACTIVE"):
+                            lmt_px = safe_lmt_px
+                            client_oid = retry_oid
+
+                    if status_str in ("CANCELLED", "APICANCELLED", "INACTIVE"):
+                        err_msgs = "; ".join(
+                            str(getattr(l, "message", ""))
+                            for l in getattr(trade, "log", [])
+                            if getattr(l, "message", "")
+                        )
+                        fail_msg = (
+                            f"⚠️ ORDEN RECHAZADA EN IBKR: {spec.broker_symbol} ({ord_req['side']} {shares_to_send} @ {lmt_px} €). "
+                            f"Estado: {status_str}. Motivo: {err_msgs or 'Rechazo del mercado'}"
+                        )
+                        self.store.append_log(fail_msg, "ERROR")
                         continue
 
                     avg_fill = float(getattr(getattr(trade, "orderStatus", None), "avgFillPrice", 0.0) or 0.0)

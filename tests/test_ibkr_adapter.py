@@ -166,7 +166,7 @@ class _FakeIBClient:
     def qualifyContracts(self, contract: Any) -> list[_FakeContract]:
         isin = str(getattr(contract, "secId", "") or "")
         exch = str(getattr(contract, "exchange", "TGATE") or "TGATE")
-        if isin in self.gw.smart_only_isins and exch == "TGATE":
+        if isin in self.gw.smart_only_isins and exch != "SMART":
             return []
         matched = next((s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.isin == isin), None)
         if matched is None:
