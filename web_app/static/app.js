@@ -146,7 +146,7 @@ function fmtEUR(val) {
   const abs = Math.abs(n);
   const parts = abs.toFixed(2).split('.');
   const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}${intPart},${parts[1]} €`;
+  return `${sign}${intPart},${parts[1]}\u00A0€`;
 }
 
 function fmtPct(val, sign = true) {
@@ -3957,7 +3957,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (retEl) {
     retEl.textContent = fmtPct(totalRet);
     retEl.title = `Capital inicial base: ${fmtAcct(initialCap)}`;
-    retEl.className = `kpi-num text-xs sm:text-sm font-mono font-semibold truncate ${
+    retEl.className = `kpi-num text-[11px] sm:text-sm font-mono font-semibold whitespace-nowrap shrink-0 truncate ${
       totalRet >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'
     }`;
   }
@@ -3979,7 +3979,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   const ddEl = document.getElementById('pt-dd-value');
   if (ddEl) {
     ddEl.textContent = `${ddVal.toFixed(2)}%`;
-    ddEl.className = `kpi-num text-base sm:text-2xl font-bold font-mono ${
+    ddEl.className = `kpi-num text-sm sm:text-2xl font-bold font-mono whitespace-nowrap shrink-0 ${
       ddVal <= -4 ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
     }`;
   }
