@@ -501,6 +501,11 @@ class LiveBotController:
                     k: round(v["weight"] * 100.0, 1) for k, v in live_res["targets"].items()
                 }
 
+            # Para la interfaz y reporte de ejecución, open_trades contiene ÚNICAMENTE señales activas de este entorno.
+            # Las señales teóricas previas no adoptadas se archivan en unadopted_trades para no distorsionar la visualización.
+            live_res["tactical"]["unadopted_trades"] = [ot for ot in open_trades if ot.get("unadopted")]
+            live_res["tactical"]["open_trades"] = [ot for ot in open_trades if not ot.get("unadopted")]
+
         self.live_scan_cache = live_res["live_scan"]
         self.tactical_status_cache = live_res["tactical"]
         return live_res["targets"]
@@ -1260,7 +1265,13 @@ class LiveBotController:
         fresh["account"]["initial_capital"] = cap
         fresh["account"]["cash_usd"] = cap
         fresh["account"]["total_equity_usd"] = cap
+        fresh["account"]["total_equity_eur"] = cap
         fresh["account"]["peak_equity_usd"] = cap
+        fresh["account"]["realized_pnl_usd"] = 0.0
+        fresh["account"]["unrealized_pnl_usd"] = 0.0
+        fresh["account"]["total_return_pct"] = 0.0
+        fresh["account"]["current_dd_pct"] = 0.0
+        fresh["account"]["ibkr_account_id"] = ""
         today_date = datetime.now().strftime("%Y-%m-%d")
         fresh["logs"].insert(
             0,

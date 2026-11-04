@@ -662,8 +662,10 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
         ):
             targets = ctrl._evaluate_live_engine(refresh_remote=False)
 
-        # La señal de QQQ del 2026-10-30 debe marcarse como unadopted y removerse de targets
-        ot = ctrl.tactical_status_cache["open_trades"][0]
+        # La señal de QQQ del 2026-10-30 debe archivarse como unadopted y removerse de targets y open_trades
+        self.assertEqual(len(ctrl.tactical_status_cache["open_trades"]), 0)
+        self.assertEqual(len(ctrl.tactical_status_cache.get("unadopted_trades", [])), 1)
+        ot = ctrl.tactical_status_cache["unadopted_trades"][0]
         self.assertTrue(ot.get("unadopted"))
         self.assertIn("2026-10-30 < 2026-11-04", ot.get("unadopted_reason", ""))
         self.assertNotIn("QQQ", targets)

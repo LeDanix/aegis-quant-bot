@@ -688,11 +688,13 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
         acct = state.setdefault("account", {})
         total_eq = round(net_liq if net_liq > 0 else (cash + pos_val), 2)
+        effective_cash = total_eq if pos_val <= 0.001 else cash
         prev_init = float(acct.get("initial_capital", 0.0) or 0.0)
         # Si venimos del valor por defecto local (10000) o 0 y cambia a la cuenta IBKR, anclar capital base real
         if prev_init <= 0.0 or acct.get("ibkr_account_id") != acct_id:
             init_cap = total_eq if total_eq > 0 else float(cfg.get("allocated_capital_usd", 10000.0))
             peak_eq = total_eq
+            acct["realized_pnl_usd"] = 0.0
         else:
             init_cap = prev_init
             peak_eq = max(float(acct.get("peak_equity_usd", total_eq)), total_eq)
@@ -705,7 +707,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 "ibkr_account_id": acct_id,
                 "currency": ccy,
                 "initial_capital": round(init_cap, 2),
-                "cash_usd": round(cash, 2),
+                "cash_usd": round(effective_cash, 2),
                 "positions_value_usd": round(pos_val, 2),
                 "total_equity_usd": total_eq,
                 "total_equity_eur": total_eq if ccy == "EUR" else round(total_eq / 1.086, 2),

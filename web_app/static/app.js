@@ -3518,12 +3518,22 @@ function renderTacticalEnginesCard(data, cfg) {
 
   const openTrades = Array.isArray(tac?.open_trades) ? tac.open_trades : [];
   const signalsToday = Array.isArray(tac?.signals_today) ? tac.signals_today : [];
+  const unadoptedTrades = Array.isArray(tac?.unadopted_trades) ? tac.unadopted_trades : [];
 
   if (openTrades.length === 0 && signalsToday.length === 0) {
+    const epochNote = unadoptedTrades.length > 0
+      ? `<div class="text-[11px] text-slate-400 dark:text-slate-500 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-1.5">
+           <span>ℹ️</span>
+           <span>${unadoptedTrades.length} ${unadoptedTrades.length === 1 ? 'señal teórica previa archivada' : 'señales teóricas previas archivadas'} por inicio de época. El bot evaluará el mercado con datos frescos hoy a las 21:55 CET.</span>
+         </div>`
+      : '';
     bodyEl.innerHTML = `
-      <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-slate-600 dark:text-slate-300">
-        <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-        <span>Sin operaciones tácticas abiertas hoy · Capital asignado al Core Modo 3 Élite</span>
+      <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+        <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+          <span class="font-medium">Sin operaciones tácticas abiertas en este entorno · Capital al 100% en liquidez</span>
+        </div>
+        ${epochNote}
       </div>
     `;
     return;
@@ -4174,6 +4184,13 @@ function renderLiveControlCenter(data, populateForm = false) {
     updateEngineStateLabels();
 
     setVal('cfg-broker-provider', cfg.broker_provider || 'LOCAL_PAPER');
+
+    // Sincronizar selector fiscal con el entorno activo si el usuario no lo ha cambiado manualmente
+    const aeatEnv = document.getElementById('aeat-env-select');
+    if (aeatEnv && !aeatEnv.dataset.userTouched) {
+      const activeEnv = cfg.environment || (cfg.broker_provider === 'IBKR_LIVE' ? 'LIVE_REAL' : 'PAPER');
+      aeatEnv.value = activeEnv === 'LIVE_REAL' ? 'LIVE_REAL' : 'PAPER';
+    }
     setVal('cfg-ibkr-host', cfg.ibkr_host || '127.0.0.1');
     setVal('cfg-ibkr-paper-port', cfg.ibkr_paper_port || 4002);
     setVal('cfg-ibkr-live-port', cfg.ibkr_live_port || 4001);
@@ -4210,6 +4227,10 @@ async function triggerLiveAction(actionName, simulateMotor = null, confirmed = f
     if (data.result && data.result.message) {
       const isAlertTest = actionName.includes('TEST_');
       showConfigFeedback(data.result.message, isAlertTest);
+
+      if (actionName === 'TEST_IBKR_CONTRACTS' || actionName === 'TEST_IBKR_CONNECTION') {
+        showIbkrActionFeedback(data.result.message, !!data.result.ok);
+      }
     }
     if (ACTIVE_PERF_SUBTAB === 'tax') {
       loadLiveTaxAudit();
@@ -4217,6 +4238,21 @@ async function triggerLiveAction(actionName, simulateMotor = null, confirmed = f
   } catch (err) {
     console.error('Error ejecutando orden en vivo:', err);
   }
+}
+
+function showIbkrActionFeedback(msg, isSuccess = true) {
+  const el = document.getElementById('ibkr-action-feedback');
+  if (!el) return;
+  el.textContent = msg;
+  if (isSuccess) {
+    el.className = 'text-xs font-semibold p-2.5 rounded-md border bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 mt-2 block leading-relaxed';
+  } else {
+    el.className = 'text-xs font-semibold p-2.5 rounded-md border bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 mt-2 block leading-relaxed';
+  }
+  el.classList.remove('hidden');
+  setTimeout(() => {
+    el.classList.add('hidden');
+  }, 8000);
 }
 
 let PENDING_ENV_SWITCH = null;
