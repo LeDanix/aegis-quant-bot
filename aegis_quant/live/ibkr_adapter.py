@@ -258,7 +258,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
     @property
     def broker_label(self) -> str:
-        return "IBKR_LIVE" if self.mode == "LIVE_REAL" else "IBKR_PAPER"
+        return "IBKR Real" if self.mode == "LIVE_REAL" else "Paper Trading IBKR"
 
     def _endpoint_params(self, cfg: dict[str, Any]) -> tuple[str, int, int]:
         host = str(cfg.get("ibkr_host", "127.0.0.1")).strip() or "127.0.0.1"

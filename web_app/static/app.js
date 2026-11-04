@@ -3434,14 +3434,14 @@ function updateScheduleAndDstUI(data, cfg) {
       : `NYSE · ${nyName}/${madName} (+${diffHours}h)`;
 
     if (isMarketOpen) {
-      // MERCADO ABIERTO -> CUADRO EN VERDE BRAND IDÉNTICO A CENTINELA
+      // MERCADO ABIERTO -> VERDE
       dstBadge.innerHTML = '<span>● Wall St Abierto</span>';
-      dstBadge.className = 'h-7 px-2 rounded-md text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center text-center bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
+      dstBadge.className = 'h-7 px-3 rounded-md text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center text-center bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
       dstBadge.title = `Wall Street ABIERTO (09:30 a 16:00 ${nyName}). Desfase: ${diffHours}h (${nyName}/${madName}).`;
     } else {
-      // MERCADO CERRADO -> CUADRO EN AMARILLO
+      // MERCADO CERRADO -> GRIS (DESACTIVADO)
       dstBadge.innerHTML = '<span>○ Wall St Cerrado</span>';
-      dstBadge.className = 'h-7 px-2 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 transition';
+      dstBadge.className = 'h-7 px-3 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition';
       const reasonDesc = data?.market_status_desc || data?.time_info?.market_status_desc || `Mercado fuera de sesión regular (09:30 a 16:00 ${nyName}).`;
       dstBadge.title = `${reasonDesc} Desfase: ${diffHours}h (${nyName}/${madName}).`;
     }
@@ -3459,16 +3459,16 @@ function updateScheduleAndDstUI(data, cfg) {
 
     if (!enabled) {
       sentinelBadge.innerHTML = '<span>Centinela Pausado</span>';
-      sentinelBadge.className = 'h-7 px-2 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700 transition';
+      sentinelBadge.className = 'h-7 px-3 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition';
       sentinelBadge.title = 'Reloj 2 desactivado manualmente.';
     } else if (sent.in_window) {
       const protTxt = protCount > 0 ? ` (${protCount})` : '';
       sentinelBadge.innerHTML = `<span>● Centinela Activo${protTxt}</span>`;
-      sentinelBadge.className = 'h-7 px-2 rounded-md text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center text-center bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
+      sentinelBadge.className = 'h-7 px-3 rounded-md text-[10px] sm:text-[11px] font-mono font-bold flex items-center justify-center text-center bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-300 border border-brand-300 dark:border-brand-800 transition';
       sentinelBadge.title = `Reloj 2 activo cada ${interval} min entre ${winNy}${winMad}. Vigila stops ATR en silencio.${lastChk}`;
     } else {
       sentinelBadge.innerHTML = `<span>Centinela (${interval}m)</span>`;
-      sentinelBadge.className = 'h-7 px-2 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition';
+      sentinelBadge.className = 'h-7 px-3 rounded-md text-[10px] sm:text-[11px] font-mono font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition';
       sentinelBadge.title = `Reloj 2 armado (${winNy}${winMad}): ${sent.status_desc || 'En espera de ventana intradía.'}${lastChk}`;
     }
   }
@@ -3814,7 +3814,7 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
 
 function formatBrokerProviderLabel(provider) {
   const p = String(provider || 'LOCAL_PAPER').toUpperCase();
-  if (p === 'IBKR_PAPER') return 'IBKR Paper';
+  if (p === 'IBKR_PAPER') return 'Paper Trading IBKR';
   if (p === 'IBKR_LIVE') return 'IBKR Real';
   return 'Paper Local';
 }
@@ -3872,21 +3872,37 @@ function renderLiveControlCenter(data, populateForm = false) {
     hdrMobStatus.textContent = `${botRunning ? 'Activo' : 'Pausado'} · ${fmtAcct(totalEq)} (${fmtPct(totalRet)})`;
   }
 
-  // 2. Barra de Estado Operativo (Píldoras uniformes de altura fija)
+  // 2. Barra de Estado Operativo (Texto limpio sin recuadros de fondo)
   const statusBadge = document.getElementById('pt-bot-status-badge');
   const toggleBtn = document.getElementById('btn-toggle-bot');
-  if (statusBadge && toggleBtn) {
+  if (statusBadge) {
     if (botRunning) {
-      statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span><span>Activo</span>';
-      statusBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center transition';
-      toggleBtn.textContent = 'Pausar Bot';
-      toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition';
+      statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span><span class="font-semibold text-slate-800 dark:text-slate-100">Bot Activo</span>';
+      statusBadge.className = 'flex items-center gap-1.5 text-xs font-mono transition';
     } else {
-      statusBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span>Pausado</span>';
-      statusBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-center transition';
-      toggleBtn.textContent = 'Reanudar Bot';
-      toggleBtn.className = 'touch-target px-3.5 py-2 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition';
+      statusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span><span class="font-semibold text-amber-700 dark:text-amber-300">Bot Pausado</span>';
+      statusBadge.className = 'flex items-center gap-1.5 text-xs font-mono transition';
     }
+  }
+
+  if (toggleBtn) {
+    if (botRunning) {
+      toggleBtn.textContent = 'Pausar Bot';
+      toggleBtn.className = 'touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center';
+    } else {
+      toggleBtn.textContent = 'Iniciar Bot';
+      toggleBtn.className = 'touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center shadow-xs';
+    }
+  }
+
+  // Texto de Modo Operativo debajo de Sinc
+  const modeText = document.getElementById('pt-mode-text');
+  if (modeText) {
+    const isAuto = cfg.execution_mode === 'AUTO_100';
+    modeText.textContent = isAuto ? 'Modo Automático' : 'Modo Copiloto';
+    modeText.className = isAuto
+      ? 'text-xs font-semibold text-brand-700 dark:text-brand-300'
+      : 'text-xs font-semibold text-amber-700 dark:text-amber-300';
   }
 
   const modeBadge = document.getElementById('pt-mode-badge');
@@ -3895,19 +3911,17 @@ function renderLiveControlCenter(data, populateForm = false) {
     modeBadge.innerHTML = isAuto
       ? '<span class="hidden sm:inline">100% </span><span>Automático</span>'
       : '<span>Modo Copiloto</span>';
-    modeBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
   }
 
   const brokerBadge = document.getElementById('pt-broker-badge');
   if (brokerBadge) {
     brokerBadge.innerHTML = `<span>${formatBrokerProviderLabel(cfg.broker_provider)}</span>`;
-    brokerBadge.className = 'h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition';
   }
 
   const connMsg = document.getElementById('pt-connection-msg');
   if (connMsg) {
     const dotCls = conn.ok ? 'bg-brand-600' : 'bg-amber-600';
-    connMsg.innerHTML = `<span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span><span class="text-slate-700 dark:text-slate-300 truncate">${escHtml(conn.message)}</span>`;
+    connMsg.innerHTML = `<span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span><span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">${escHtml(conn.message)}</span>`;
   }
 
   const lastScan = document.getElementById('pt-last-scan');
@@ -3943,7 +3957,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (retEl) {
     retEl.textContent = fmtPct(totalRet);
     retEl.title = `Capital inicial base: ${fmtAcct(initialCap)}`;
-    retEl.className = `kpi-num text-[11px] sm:text-xs font-mono mt-0.5 font-semibold truncate ${
+    retEl.className = `kpi-num text-xs sm:text-sm font-mono font-semibold truncate ${
       totalRet >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'
     }`;
   }
@@ -3956,7 +3970,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (posValEl) posValEl.textContent = fmtAcct(posValNum);
 
   const posCountEl = document.getElementById('pt-pos-count');
-  if (posCountEl) posCountEl.textContent = `${positions.length} ${positions.length === 1 ? 'posición activa' : 'posiciones activas'}`;
+  if (posCountEl) posCountEl.textContent = '';
 
   const cashEl = document.getElementById('pt-cash-value');
   if (cashEl) cashEl.textContent = fmtAcct(cashNum);
@@ -3965,7 +3979,7 @@ function renderLiveControlCenter(data, populateForm = false) {
   const ddEl = document.getElementById('pt-dd-value');
   if (ddEl) {
     ddEl.textContent = `${ddVal.toFixed(2)}%`;
-    ddEl.className = `kpi-num text-lg sm:text-2xl font-bold font-mono mt-1 ${
+    ddEl.className = `kpi-num text-base sm:text-2xl font-bold font-mono ${
       ddVal <= -4 ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
     }`;
   }

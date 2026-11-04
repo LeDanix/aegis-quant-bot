@@ -66,7 +66,7 @@
           <img src="/static/icon.svg" alt="Aegis-Quant" class="w-9 h-9 shrink-0 rounded-lg shadow-xs select-none" />
           <div class="min-w-0">
             <h1 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">Aegis-Quant</h1>
-            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate font-medium">Modo 3 Élite 6M + VTS</p>
+            <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate font-medium">Modo 3 Élite 6 Motores + VTS</p>
           </div>
         </div>
 
@@ -119,7 +119,7 @@
           <span id="hdr-status-dot" class="w-2 h-2 rounded-full bg-brand-600"></span>
           <span id="hdr-status-text" class="font-medium text-slate-700 dark:text-slate-200">Activo · Automático</span>
           <span class="text-slate-300 dark:text-slate-600">|</span>
-          <span id="hdr-broker-text" class="font-mono text-slate-600 dark:text-slate-300">Paper Local</span>
+          <span id="hdr-broker-text" class="font-mono text-slate-600 dark:text-slate-300">Paper Trading IBKR</span>
         </div>
 
         <!-- Selector Modo Claro / Oscuro Mate -->
@@ -174,40 +174,40 @@
         </div>
       </div>
 
-      <!-- [INICIO] BARRA DE ESTADO, MANDOS Y DESPLEGABLES DE SIMULACIÓN / EMERGENCIA -->
+      <!-- [INICIO] BARRA DE ESTADO, TELEMETRÍA Y MANDOS OPERATIVOS -->
       <div data-mobile-group="inicio" class="panel p-4 sm:p-5 space-y-3.5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           <div class="space-y-2.5 min-w-0 flex-1">
 
-            <!-- FILA 1: PÍLDORAS DE ESTADO (GRID 3 COLS EN MÓVIL, FLEX NATURAL EN ESCRITORIO) -->
-            <div class="grid grid-cols-3 sm:flex sm:items-center sm:gap-2.5">
-              <div id="pt-bot-status-badge" class="h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center gap-1.5 bg-brand-50 text-brand-800 dark:bg-brand-950/70 dark:text-brand-300 border border-brand-300 dark:border-brand-800 text-center transition">
-                <span class="w-1.5 h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 shrink-0"></span>
-                <span>Activo</span>
+            <!-- FILA 1: ESTADO DEL BOT Y CONEXIÓN (TEXTO LIMPIO SIN CUADROS) -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <div id="pt-bot-status-badge" class="flex items-center gap-1.5 text-xs font-mono">
+                <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+                <span class="font-semibold text-slate-800 dark:text-slate-100">Bot Activo</span>
               </div>
-              <div id="pt-mode-badge" class="h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition">
-                <span class="hidden sm:inline">100% </span><span>Automático</span>
-              </div>
-              <div id="pt-broker-badge" class="h-8 px-3 rounded-md text-[11px] sm:text-xs font-semibold font-mono flex items-center justify-center text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center transition">
-                <span>IBKR Paper</span>
+              <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
+                <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+                <span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">Conectado a Paper Trading IBKR (DUR328064)</span>
               </div>
             </div>
 
-            <!-- FILA 2: TELEMETRÍA DE CONEXIÓN Y RELOJES (ESPACIOSA, SIN RECUADROS ESTIRADOS) -->
+            <!-- FILA 2: SINCRONIZACIÓN + MODO DEBAJO Y CUADROS WALL ST / CENTINELA -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5 text-xs">
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-300 min-w-0">
-                <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
-                  <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-                  <span class="text-slate-700 dark:text-slate-300 truncate">Conectado a IBKR Paper (DUR328064)</span>
+              <div class="flex flex-col gap-0.5 min-w-0">
+                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span>
                 </div>
-                <span class="text-slate-400 dark:text-slate-500 shrink-0 text-[10px] sm:text-[11px] tabular-nums">· Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span></span>
+                <div id="pt-mode-text" class="text-xs font-semibold text-brand-700 dark:text-brand-300">
+                  Modo Automático
+                </div>
               </div>
 
+              <!-- CUADROS DE ESTADO: WALL ST Y CENTINELA (MISMA LOCALIZACIÓN, CÓDIGO GRIS/VERDE) -->
               <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 font-mono text-[10px] sm:text-[11px] shrink-0">
-                <div id="pt-dst-badge" class="h-7 px-3 rounded-md font-bold flex items-center justify-center text-center bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 transition" title="Estado de la sesión de Wall Street">
+                <div id="pt-dst-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Estado de la sesión de Wall Street">
                   ○ Wall St Cerrado
                 </div>
-                <div id="pt-sentinel-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
+                <div id="pt-sentinel-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
                   Centinela (15m)
                 </div>
               </div>
@@ -215,9 +215,9 @@
 
           </div>
 
-          <!-- MANDOS OPERATIVOS PRINCIPALES (GRID 2 COLS EN MÓVIL, FLEX EN ESCRITORIO) -->
+          <!-- MANDOS OPERATIVOS PRINCIPALES (ACTUALIZAR EN VERDE · PAUSAR EN GRIS) -->
           <div class="grid grid-cols-2 lg:flex lg:flex-col lg:items-stretch gap-2 shrink-0 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
-            <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center">
+            <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center shadow-xs">
               Actualizar Datos
             </button>
             <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center">
@@ -247,30 +247,36 @@
         </div>
       </div>
 
-      <!-- [INICIO] MÉTRICAS DE CUENTA (2x2 EN MÓVIL, 4 COLUMNAS EN ESCRITORIO) -->
+      <!-- [INICIO] MÉTRICAS DE CUENTA (MISMO TAMAÑO Y ALTURA COMPACTA EN TODAS LAS VISTAS) -->
       <div data-mobile-group="inicio" class="mobile-grid grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="panel p-3.5 sm:p-4">
-          <span class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Patrimonio Total</span>
-          <div id="pt-total-equity" class="kpi-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-1">10.000,00 €</div>
-          <div id="pt-total-ret" class="kpi-num text-[11px] sm:text-xs text-brand-700 dark:text-brand-300 font-mono mt-0.5 truncate font-semibold">+0.00%</div>
+        <div class="panel p-3 sm:p-3.5 flex flex-col justify-between">
+          <span class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Patrimonio Total</span>
+          <div class="flex items-baseline gap-2 mt-1">
+            <span id="pt-total-equity" class="kpi-num text-base sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono">10.000,00 €</span>
+            <span id="pt-total-ret" class="kpi-num text-xs sm:text-sm text-brand-700 dark:text-brand-300 font-mono font-semibold truncate">+0.00%</span>
+          </div>
         </div>
 
-        <div class="panel p-3.5 sm:p-4">
-          <span class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Capital Invertido</span>
-          <div id="pt-pos-value" class="kpi-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-1">0,00 €</div>
-          <div id="pt-pos-count" class="kpi-num text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5 truncate">0 posiciones activas</div>
+        <div class="panel p-3 sm:p-3.5 flex flex-col justify-between">
+          <span class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Capital Invertido</span>
+          <div class="flex items-baseline mt-1">
+            <span id="pt-pos-value" class="kpi-num text-base sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono">0,00 €</span>
+            <span id="pt-pos-count" class="hidden"></span>
+          </div>
         </div>
 
-        <div class="panel p-3.5 sm:p-4">
-          <span class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Liquidez Disponible</span>
-          <div id="pt-cash-value" class="kpi-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-1">10.000,00 €</div>
+        <div class="panel p-3 sm:p-3.5 flex flex-col justify-between">
+          <span class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Liquidez Disponible</span>
+          <div class="flex items-baseline mt-1">
+            <span id="pt-cash-value" class="kpi-num text-base sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono">10.000,00 €</span>
+          </div>
         </div>
 
-        <div class="panel p-3.5 sm:p-4">
-          <span class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Drawdown Actual</span>
+        <div class="panel p-3 sm:p-3.5 flex flex-col justify-between">
+          <span class="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider font-semibold block truncate">Drawdown Actual</span>
           <div class="flex items-baseline gap-1.5 mt-1">
-            <span id="pt-dd-value" class="kpi-num text-lg sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono">0.00%</span>
-            <span id="pt-dd-limit-label" class="text-xs font-mono text-slate-400 dark:text-slate-500 font-semibold tabular-nums">/ -8.0% máx</span>
+            <span id="pt-dd-value" class="kpi-num text-base sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-mono">0.00%</span>
+            <span id="pt-dd-limit-label" class="text-[11px] sm:text-xs font-mono text-slate-400 dark:text-slate-500 font-semibold tabular-nums">/ -8.0% máx</span>
           </div>
         </div>
       </div>
@@ -328,12 +334,9 @@
       <div data-mobile-group="cartera" class="mobile-grid grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
 
         <div class="xl:col-span-7 panel p-4 sm:p-5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Posiciones Abiertas en Cartera</h3>
-              <span class="text-xs text-slate-400 dark:text-slate-500">Valoración a precios de mercado en tiempo real</span>
-            </div>
-            <span id="cartera-pos-badge" class="px-2.5 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">0 abiertas</span>
+          <div class="flex items-center gap-2.5">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Posiciones Abiertas en Cartera</h3>
+            <span id="cartera-pos-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">0 abiertas</span>
           </div>
 
           <div id="pt-positions-mobile-cards" class="md:hidden space-y-2.5"></div>
@@ -357,12 +360,9 @@
         </div>
 
         <div class="xl:col-span-5 panel p-4 sm:p-5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Historial de Órdenes Ejecutadas</h3>
-              <span class="text-xs text-slate-400 dark:text-slate-500">Registro operativo reciente</span>
-            </div>
-            <span id="cartera-ord-badge" class="px-2.5 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">0 órdenes</span>
+          <div class="flex items-center gap-2.5">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Historial de Órdenes Ejecutadas</h3>
+            <span id="cartera-ord-badge" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">0 órdenes</span>
           </div>
 
           <div id="pt-orders-mobile-cards" class="md:hidden space-y-2 max-h-[420px] overflow-y-auto pr-0.5"></div>
@@ -392,7 +392,6 @@
         <div class="xl:col-span-7 panel p-4 sm:p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Registro de Actividad y Riesgo</h3>
-            <span class="text-xs text-slate-400 dark:text-slate-500">Eventos del sistema</span>
           </div>
           <div id="pt-logs-box" class="bg-slate-50 dark:bg-slate-950 rounded-md p-3 border border-slate-200 dark:border-slate-800 font-mono tabular-nums text-xs space-y-1.5 max-h-[320px] overflow-y-auto"></div>
         </div>
@@ -401,7 +400,6 @@
         <div class="xl:col-span-5 panel p-4 sm:p-5 space-y-3.5 text-xs">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Parámetros Operativos</h3>
-            <span class="text-slate-400 dark:text-slate-500">Recarga en caliente</span>
           </div>
 
           <div class="space-y-4">
@@ -411,7 +409,6 @@
               <div class="flex items-center justify-between">
                 <div>
                   <h4 class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">Motores Tácticos Activos (M1–M6)</h4>
-                  <p class="text-[11px] text-slate-400 mt-0.5">Control individual con confirmación de seguridad anti-toque accidental</p>
                 </div>
               </div>
               <div class="flex flex-col gap-2 w-full">
@@ -469,7 +466,6 @@
             <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div>
                 <h4 class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wide">Acciones Operativas y Diagnóstico</h4>
-                <p class="text-[11px] text-slate-400 mt-0.5">Control de ejecución manual y herramientas de pruebas</p>
               </div>
 
               <!-- Botón Forzar Escaneo (Reubicado aquí para seguridad) -->
@@ -564,18 +560,19 @@
           <div id="live-regime-badge" class="px-2.5 py-0.5 rounded text-[11px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200 border border-brand-200 dark:border-brand-800 tabular-nums">CONTANGO</div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono tabular-nums">
-          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <span class="text-slate-500 dark:text-slate-400 block text-[11px] font-sans">Ratio VIX / VIX3M</span>
-            <span id="live-vts-ratio-val" class="text-base font-bold text-slate-900 dark:text-slate-100 mt-0.5 block">--</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono tabular-nums">
+          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-slate-500 dark:text-slate-400 text-[11px] font-sans font-medium">Ratio VIX / VIX3M</span>
+              <span id="live-vix-levels" class="text-[11px] text-slate-600 dark:text-slate-300 font-mono">VIX: -- · VIX3M: --</span>
+            </div>
+            <div class="mt-1">
+              <span id="live-vts-ratio-val" class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">--</span>
+            </div>
           </div>
-          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <span class="text-slate-500 dark:text-slate-400 block text-[11px] font-sans">Estructura Temporal</span>
-            <span id="live-vix-levels" class="text-xs text-slate-700 dark:text-slate-300 mt-0.5 block font-medium">VIX: -- · VIX3M: --</span>
-          </div>
-          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <span class="text-slate-500 dark:text-slate-400 block text-[11px] font-sans">Estado del Escudo</span>
-            <span id="live-vts-shield-status" class="text-xs font-semibold text-brand-700 dark:text-brand-300 mt-0.5 block font-sans">Escudo Normal (Bolsa Activa)</span>
+          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
+            <span class="text-slate-500 dark:text-slate-400 block text-[11px] font-sans font-medium">Estado del Escudo</span>
+            <span id="live-vts-shield-status" class="text-xs sm:text-sm font-semibold text-brand-700 dark:text-brand-300 mt-1 block font-sans">Escudo Normal (Bolsa Activa)</span>
           </div>
         </div>
       </div>
@@ -587,9 +584,6 @@
             <label for="etf-symbol-select" class="text-sm font-bold text-slate-900 dark:text-slate-100 block">
               Seleccionar ETF a visualizar
             </label>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Universo de 7 ETFs operados por Aegis-Quant (referencia EE. UU. y equivalente UCITS en Tradegate)
-            </p>
           </div>
           <div class="w-full sm:w-96 shrink-0">
             <select id="etf-symbol-select" onchange="selectEtfSymbol(this.value)" aria-label="Seleccionar ETF a visualizar"
@@ -817,7 +811,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Rentabilidad Acumulada (2007–2026): Modo 3 Élite · Doble Contador vs S&amp;P 500</h3>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Reloj Alfa 15:55 NY + Centinela Intradía de Stops (15m) · Comparativa frente a Reloj Único y S&amp;P 500 ($10,000 iniciales)</p>
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
@@ -854,7 +847,6 @@
             <div class="panel p-4 sm:p-5 space-y-3">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Inspector de Operación</h3>
-                <span class="text-xs text-slate-400 dark:text-slate-500">Pulsa un marcador</span>
               </div>
               <div id="trade-story-content"></div>
             </div>
@@ -874,7 +866,6 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">Fundamentos, Doble Contador, Gestión de Capital y Operativa Real</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Pulsa cualquier tarjeta para abrir la ficha técnica interactiva con diagramas, tablas empíricas 2007–2026 y ejemplos</p>
             </div>
             <span class="text-[11px] font-mono font-semibold px-2.5 py-1 rounded bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800 shrink-0">4 Módulos de Estudio</span>
           </div>
@@ -971,7 +962,6 @@
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">Los 6 Motores Cuantitativos Descorrelacionados (M1–M6)</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Pulsa cualquier motor para examinar su ficha con código Python y gráfica de velas reales</p>
             </div>
             <span class="text-[11px] text-slate-400 font-mono">Modo 3 Élite</span>
           </div>
@@ -1223,9 +1213,6 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-100 dark:bg-brand-950 text-brand-800 dark:text-brand-200 border border-brand-200 dark:border-brand-800">AEAT · FIFO · REGLA 2 MESES</span>
                 <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Módulo Fiscal Automático (Libro Contable y Renta WEB)</h2>
               </div>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Auditoría automática sobre órdenes ejecutadas: conversión EUR/USD al cambio diario BCE, emparejamiento FIFO por ISIN, bloqueo de minusvalías por recompra en &plusmn;60 días (Art. 33.5.f LIRPF) y control del Modelo 720.
-              </p>
             </div>
 
             <!-- Controles del Auditor Fiscal en Vivo -->
@@ -1341,9 +1328,6 @@
               <span class="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 uppercase tracking-wider font-mono">Backtest Fiscal 2007–2026</span>
               <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100">Cascada Histórica de Costes Operativos e IRPF (Modo 3 Élite con Bitcoin)</h2>
             </div>
-            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
-              Simulación auditada de $10.000 iniciales deduciendo comisiones de Interactive Brokers (0.05%), spread (0.02%), TER UCITS/ETP (0.10%) y liquidación anual del IRPF (19%–28%) con compensación de pérdidas a 4 años.
-            </p>
           </div>
           <div class="text-left md:text-right shrink-0">
             <span class="text-xs text-slate-500 dark:text-slate-400 block">Impacto Fiscal + Operativo:</span>
@@ -1389,9 +1373,6 @@
                 <span class="text-[10px] px-2 py-0.5 rounded font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 uppercase tracking-wider font-mono border border-brand-200 dark:border-brand-800">Estrategia Fiscal de Bolsillo</span>
                 <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Modalidades de Liquidación del IRPF: Retirada de Cartera vs Pago con Liquidez Propia</h3>
               </div>
-              <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                El IRPF se liquida una única vez al año (en la Declaración de la Renta entre mayo y junio). El inversor puede elegir si autofinanciar el pago retirando efectivo de Interactive Brokers o abonarlo desde su nómina/ahorros personales sin desinvertir.
-              </p>
             </div>
             <div class="shrink-0 text-left sm:text-right">
               <span class="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">Ventaja por Liquidez Externa:</span>
@@ -1456,7 +1437,6 @@
         <div class="panel p-4 sm:p-5 space-y-3">
           <div>
             <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Curva Patrimonial 2007–2026: Bruto vs Neto Operativo vs Neto IRPF vs S&amp;P 500</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Evolución real manteniendo el capital neto reinvertido tras liquidar anualmente costes e impuestos.</p>
           </div>
           <div id="tax-equity-chart" class="w-full h-[300px] sm:h-[350px] md:h-[400px]"></div>
         </div>
@@ -1959,7 +1939,6 @@
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
         <div>
           <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">Configuración del Sistema</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Conexión al bróker y canales de notificación móvil</p>
         </div>
         <button onclick="closeConfigModal()" type="button" class="touch-target text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 text-base font-bold px-3 py-1">
           &times;
