@@ -552,6 +552,123 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
             self.assertGreater(res_hit["breached"][0]["internal_trigger_price"], 540.0)
             self.assertEqual(gw.positions, {})
 
+    def test_verify_account_flat_and_preservation_of_external_assets(self) -> None:
+        """Verifica que verify_account_flat detecta posiciones y que close_all_positions no toca activos ajenos."""
+        gw = _FakeIBGatewayState(accounts=["U1234567"], cash_eur=25000.0)
+        # Posición personal externa ajena a Aegis-Quant (Banco Santander ES0113211835)
+        con_san = _FakeContract(symbol="SAN", localSymbol="SAN", secId="ES0113211835")
+        gw.positions["SAN"] = _FakePortfolioItem(
+            contract=con_san, position=500.0, marketPrice=4.50, marketValue=2250.0, averageCost=4.20
+        )
+
+        adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="LIVE_REAL",
+            ib_factory=lambda: _FakeIBClient(gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+
+        # 1. Con solo activos ajenos (SAN), verify_account_flat debe dar True para Aegis (0 posiciones Aegis)
+        is_flat, msg, pos_cnt, ord_cnt = adapter.verify_account_flat()
+        self.assertTrue(is_flat)
+        self.assertEqual(pos_cnt, 0)
+        self.assertEqual(ord_cnt, 0)
+
+        # 2. Si hay una posición de Aegis-Quant (SPYL), verify_account_flat debe reportar False
+        con_spyl = _FakeContract(symbol="SPYL", localSymbol="SPYL", secId="IE000XZSV718")
+        gw.positions["SPYL"] = _FakePortfolioItem(
+            contract=con_spyl, position=100.0, marketPrice=16.88, marketValue=1688.0, averageCost=16.50
+        )
+        is_flat2, msg2, pos_cnt2, ord_cnt2 = adapter.verify_account_flat()
+        self.assertFalse(is_flat2)
+        self.assertEqual(pos_cnt2, 1)
+        self.assertIn("SPYL", msg2)
+
+        # 3. close_all_positions debe liquidar SPYL pero PRESERVAR SAN intacto
+        ok_panic, _ = adapter.close_all_positions("Cierre de pánico test")
+        self.assertTrue(ok_panic)
+        self.assertNotIn("SPYL", gw.positions)
+        self.assertIn("SAN", gw.positions)
+        self.assertEqual(gw.positions["SAN"].position, 500.0)
+
+    def test_env_epoch_tactical_trade_adoption(self) -> None:
+        """Verifica que señales tácticas con entry_date < env_epoch_date no se adoptan si no están en custodia."""
+        ctrl = LiveBotController(
+            self.tmpdir,
+            summary_data={},
+            start_scheduler=False,
+            enable_network_init=False,
+        )
+        ctrl.latest_prices.update(self.latest_prices_usd)
+
+        # Fijamos época al 2026-11-04
+        ctrl.store.update_config({"env_epoch_date": "2026-11-04"})
+
+        # Simulamos que compute_live_portfolio devuelve una señal vieja del 2026-10-30
+        fake_live_res = {
+            "targets": {
+                "QQQ": {
+                    "weight": 0.55,
+                    "tactical_weight": 0.55,
+                    "core_weight": 0.0,
+                    "direction": "LONG",
+                    "motor": "M1_PULLBACK",
+                },
+                "SPY": {
+                    "weight": 0.45,
+                    "tactical_weight": 0.0,
+                    "core_weight": 0.45,
+                    "direction": "LONG",
+                    "motor": "CORE_BULL",
+                },
+            },
+            "tactical": {
+                "open_trades": [
+                    {
+                        "engine_id": "M1_PULLBACK",
+                        "symbol": "QQQ",
+                        "direction": "LONG",
+                        "entry_date": "2026-10-30",
+                        "weight_pct": 55.0,
+                    }
+                ],
+                "target_weights": {"QQQ": 55.0, "SPY": 45.0},
+            },
+            "live_scan": {"vts_state": "CONTANGO"},
+        }
+
+        from aegis_quant.models.market_models import MarketBar
+
+        bars = [
+            MarketBar(
+                date=f"2026-01-{(i % 28) + 1:02d}",
+                open=500.0,
+                high=505.0,
+                low=495.0,
+                close=500.0,
+                adj_close=500.0,
+                volume=1000,
+            )
+            for i in range(220)
+        ]
+        with (
+            patch.object(ctrl.repo, "_read_cache", return_value=[b.__dict__ for b in bars]),
+            patch(
+                "aegis_quant.live.bot_controller.AegisPortfolioEngine.compute_live_portfolio",
+                return_value=fake_live_res,
+            ),
+        ):
+            targets = ctrl._evaluate_live_engine(refresh_remote=False)
+
+        # La señal de QQQ del 2026-10-30 debe marcarse como unadopted y removerse de targets
+        ot = ctrl.tactical_status_cache["open_trades"][0]
+        self.assertTrue(ot.get("unadopted"))
+        self.assertIn("2026-10-30 < 2026-11-04", ot.get("unadopted_reason", ""))
+        self.assertNotIn("QQQ", targets)
+        self.assertIn("SPY", targets)
+
 
 if __name__ == "__main__":
     unittest.main()

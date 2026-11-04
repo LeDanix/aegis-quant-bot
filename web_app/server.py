@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import urllib.parse
+from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 # Asegurar que el paquete raíz `aegis_quant` esté en sys.path
@@ -300,7 +301,82 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/live/config":
+            cur_cfg = ctrl.store.get_config()
+            cur_env = str(cur_cfg.get("environment", "PAPER")).upper()
+
+            # Determinar nuevo entorno solicitado
+            req_provider = str(body.get("broker_provider") or "").upper()
+            if req_provider:
+                target_env = "LIVE_REAL" if req_provider == "IBKR_LIVE" else "PAPER"
+            elif "environment" in body:
+                target_env = str(body.get("environment") or "").upper()
+            else:
+                target_env = cur_env
+
+            # Detección de conmutación de entorno (Paper <-> Live Real)
+            env_switching = cur_env != target_env
+            confirm_phrase = str(body.get("confirm_phrase") or "").strip()
+
+            if env_switching:
+                if target_env == "LIVE_REAL":
+                    # Paper -> Live Real: Requiere confirmación explícita
+                    if confirm_phrase != "ACTIVAR REAL":
+                        self._send_json(
+                            {
+                                "ok": False,
+                                "requires_confirmation": True,
+                                "switch_type": "TO_LIVE",
+                                "target_env": "LIVE_REAL",
+                                "expected_phrase": "ACTIVAR REAL",
+                                "error": "Confirmación requerida para activar operativa con DINERO REAL en Interactive Brokers. Debe escribir exactamente 'ACTIVAR REAL'.",
+                            },
+                            status_code=400,
+                        )
+                        return
+                elif target_env == "PAPER":
+                    # Live Real -> Paper: Condición previa obligatoria: la cuenta Real de IBKR DEBE estar 100% plana.
+                    from aegis_quant.live.ibkr_adapter import IBKRBrokerAdapter
+
+                    adapter = IBKRBrokerAdapter(ctrl.store, ctrl.latest_prices, mode="LIVE_REAL")
+                    is_flat, flat_msg, pos_cnt, ord_cnt = adapter.verify_account_flat()
+                    if not is_flat:
+                        self._send_json(
+                            {
+                                "ok": False,
+                                "requires_confirmation": False,
+                                "error": f"Acción bloqueada por seguridad patrimonial: {flat_msg} Debe cerrar o liquidar primero todas las posiciones reales antes de abandonar el entorno Live.",
+                            },
+                            status_code=400,
+                        )
+                        return
+
+                    if confirm_phrase != "CAMBIAR A PAPER":
+                        self._send_json(
+                            {
+                                "ok": False,
+                                "requires_confirmation": True,
+                                "switch_type": "TO_PAPER",
+                                "target_env": "PAPER",
+                                "expected_phrase": "CAMBIAR A PAPER",
+                                "error": "Confirmación requerida para volver a entorno Paper Simulado. Debe escribir exactamente 'CAMBIAR A PAPER'.",
+                            },
+                            status_code=400,
+                        )
+                        return
+
+                # Si se confirma la conmutación, fijar época a la fecha actual para no arrastrar señales previas
+                today_ny = datetime.now().strftime("%Y-%m-%d")
+                body["env_epoch_date"] = today_ny
+
             updated = ctrl.store.update_config(body)
+
+            if env_switching:
+                ctrl.reset_tactical_cache_for_env_switch(target_env)
+                ctrl.store.append_log(
+                    f"Conmutación de entorno completada: {cur_env} -> {target_env} (Época de señales: {body.get('env_epoch_date')}).",
+                    "SUCCESS",
+                )
+
             ctrl.store.append_log(
                 f"Parámetros actualizados en caliente desde la Web (Modo={updated.get('execution_mode')}, Bróker={updated.get('broker_provider')}, Capital=${updated.get('allocated_capital_usd'):,.0f}).",
                 "INFO",

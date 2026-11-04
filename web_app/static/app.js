@@ -3535,13 +3535,14 @@ function renderTacticalEnginesCard(data, cfg) {
     sectionsHtml += `
       <div class="space-y-2">
         <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-          <span>Posiciones Tácticas Abiertas</span>
-          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'activa' : 'activas'}</span>
+          <span>Señales Tácticas en Curso (Modelo Teórico)</span>
+          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'señal' : 'señales'}</span>
         </div>
         <div class="space-y-1.5">
           ${openTrades
             .map((t, idx) => {
               const meta = getEngineMeta(t.engine_id);
+              const isUnadopted = !!t.unadopted;
               const ret = Number(t.unrealized_ret_pct || 0);
               const retCls = ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400';
               const isShort = t.direction === 'SHORT';
@@ -3554,10 +3555,14 @@ function renderTacticalEnginesCard(data, cfg) {
                     <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
                     <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
                     <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
+                    ${isUnadopted ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">No adoptada</span>' : ''}
                   </div>
                   <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
                     <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 text-[11px]">${Number(t.weight_pct || 0).toFixed(0)}%</span>
-                    <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
+                    ${isUnadopted
+                      ? `<span class="font-bold text-slate-400 dark:text-slate-500">${fmtPct(ret)} (Teórico)</span>`
+                      : `<span class="font-bold ${retCls}">${fmtPct(ret)}</span>`
+                    }
                     <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
                       <span>Detalle</span>
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
@@ -3673,9 +3678,15 @@ function openTacticalDetailModal(type, index) {
 
   const tdmSubtitle = document.getElementById('tdm-subtitle');
   if (tdmSubtitle) {
-    tdmSubtitle.textContent = type === 'trade'
-      ? `Posición activa en cartera · ${item.days_held ?? 0} días en mercado (Entrada: ${item.entry_date || '--'})`
-      : `Señal algorítmica detectada (${item.date || 'Hoy'})${item.meta_confidence ? ` · Convicción ${Number(item.meta_confidence).toFixed(2)}x` : ''}`;
+    if (type === 'trade') {
+      if (item.unadopted) {
+        tdmSubtitle.textContent = `Señal teórica previa a la época (${item.entry_date || '--'}) · No adoptada en cartera`;
+      } else {
+        tdmSubtitle.textContent = `Posición activa en cartera · ${item.days_held ?? 0} días en mercado (Entrada: ${item.entry_date || '--'})`;
+      }
+    } else {
+      tdmSubtitle.textContent = `Señal algorítmica detectada (${item.date || 'Hoy'})${item.meta_confidence ? ` · Convicción ${Number(item.meta_confidence).toFixed(2)}x` : ''}`;
+    }
   }
 
   // 1. Métricas de Capital y Precio
@@ -3705,9 +3716,15 @@ function openTacticalDetailModal(type, index) {
   if (tdmPnl) {
     if (type === 'trade') {
       const ret = Number(item.unrealized_ret_pct || 0);
-      tdmPnl.textContent = fmtPct(ret);
-      tdmPnl.className = `text-sm font-bold block mt-0.5 ${ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'}`;
-      if (tdmPnlStatus) tdmPnlStatus.textContent = ret >= 0 ? 'Rentabilidad latente (+)' : 'En pérdida latente (-)';
+      if (item.unadopted) {
+        tdmPnl.textContent = `${fmtPct(ret)} (Teórico)`;
+        tdmPnl.className = 'text-sm font-bold block mt-0.5 text-slate-400 dark:text-slate-500';
+        if (tdmPnlStatus) tdmPnlStatus.textContent = 'Rentabilidad del modelo teórico (no ejecutado)';
+      } else {
+        tdmPnl.textContent = fmtPct(ret);
+        tdmPnl.className = `text-sm font-bold block mt-0.5 ${ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'}`;
+        if (tdmPnlStatus) tdmPnlStatus.textContent = ret >= 0 ? 'Rentabilidad latente (+)' : 'En pérdida latente (-)';
+      }
     } else {
       tdmPnl.textContent = 'En espera';
       tdmPnl.className = 'text-sm font-bold block mt-0.5 text-slate-500';
@@ -3742,7 +3759,9 @@ function openTacticalDetailModal(type, index) {
 
   const tdmSentinelStatus = document.getElementById('tdm-sentinel-status');
   if (tdmSentinelStatus) {
-    tdmSentinelStatus.textContent = type === 'trade' ? 'Protegido por Reloj 2 (15m)' : 'Se activará al abrir';
+    tdmSentinelStatus.textContent = item.unadopted
+      ? 'Inactivo (señal teórica no adoptada)'
+      : (type === 'trade' ? 'Protegido por Reloj 2 (15m)' : 'Se activará al abrir');
   }
 
   // 3. Fundamento Cuantitativo
@@ -4158,7 +4177,7 @@ function renderLiveControlCenter(data, populateForm = false) {
     setVal('cfg-ibkr-host', cfg.ibkr_host || '127.0.0.1');
     setVal('cfg-ibkr-paper-port', cfg.ibkr_paper_port || 4002);
     setVal('cfg-ibkr-live-port', cfg.ibkr_live_port || 4001);
-    setVal('cfg-ibkr-exchange', cfg.ibkr_exchange || 'TGATE');
+    setVal('cfg-ibkr-exchange', cfg.ibkr_exchange || 'GETTEX2');
     setVal('cfg-ibkr-collar-bps', cfg.ibkr_limit_collar_bps ?? 8);
     syncBrokerConfigPanels();
 
@@ -4200,16 +4219,149 @@ async function triggerLiveAction(actionName, simulateMotor = null, confirmed = f
   }
 }
 
-async function saveLiveConfigFromUI(fromModal = false) {
+let PENDING_ENV_SWITCH = null;
+
+function openEnvSwitchModal(targetEnv, expectedPhrase, fromModal = false) {
+  PENDING_ENV_SWITCH = {
+    targetEnv,
+    expectedPhrase,
+    fromModal,
+  };
+  const modal = document.getElementById('env-switch-modal');
+  if (!modal) return;
+
+  const isToLive = targetEnv === 'LIVE_REAL';
+  const title = document.getElementById('env-switch-title');
+  const badge = document.getElementById('env-switch-step-badge');
+  const icon = document.getElementById('env-switch-icon');
+  const desc1 = document.getElementById('env-switch-desc-1');
+  const phraseDisplay = document.getElementById('env-switch-phrase-display');
+  const input = document.getElementById('env-switch-input');
+  const errEl = document.getElementById('env-switch-error');
+  const btnSubmit = document.getElementById('btn-env-switch-submit');
+
+  if (title) title.textContent = isToLive ? 'Activar Operativa con Dinero Real' : 'Cambiar a Entorno Paper Simulado';
+  if (badge) badge.textContent = 'Paso 1 de 2: Verificación de Impacto';
+  if (icon) {
+    icon.textContent = isToLive ? '🚨' : '🧪';
+    icon.className = isToLive
+      ? 'w-9 h-9 shrink-0 rounded-md bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-300 flex items-center justify-center font-bold text-base border border-red-300 dark:border-red-800'
+      : 'w-9 h-9 shrink-0 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 flex items-center justify-center font-bold text-base border border-amber-300 dark:border-amber-800';
+  }
+
+  if (desc1) {
+    if (isToLive) {
+      desc1.innerHTML = `
+        Estás a punto de activar la operativa con <strong>DINERO REAL en Interactive Brokers</strong>.<br><br>
+        • El bot enviará órdenes reales con fondos reales a través de IB Gateway (:4001).<br>
+        • <strong>No se liquidarán las posiciones de Paper</strong> (tu simulación previa queda intacta en su archivo).<br>
+        • Se establecerá una <strong>nueva época de señales</strong> (<code>env_epoch_date</code>): las señales previas no se perseguirán y se evaluarán nuevas oportunidades a las 21:55 CET.
+      `;
+    } else {
+      desc1.innerHTML = `
+        Estás a punto de cambiar el bot al <strong>Entorno Paper Simulado</strong>.<br><br>
+        • <strong>Condición de Seguridad Patrimonial:</strong> Tu cuenta Real de IBKR debe estar completamente plana (0 posiciones abiertas y 0 órdenes pendientes) para evitar que queden activos reales desatendidos.<br>
+        • Si tienes posiciones en real, ciérralas primero con el botón de pánico antes de conmutar.<br>
+        • Se iniciará una nueva época de señales limpia para la simulación.
+      `;
+    }
+  }
+
+  if (phraseDisplay) phraseDisplay.textContent = expectedPhrase;
+  if (input) {
+    input.value = '';
+    input.placeholder = `Escribe "${expectedPhrase}"...`;
+  }
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  if (btnSubmit) btnSubmit.disabled = true;
+
+  document.getElementById('env-switch-step-1')?.classList.remove('hidden');
+  document.getElementById('env-switch-step-2')?.classList.add('hidden');
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function advanceEnvSwitchToStep2() {
+  document.getElementById('env-switch-step-1')?.classList.add('hidden');
+  document.getElementById('env-switch-step-2')?.classList.remove('hidden');
+  const badge = document.getElementById('env-switch-step-badge');
+  if (badge) badge.textContent = 'Paso 2 de 2: Confirmación Explícita';
+  const input = document.getElementById('env-switch-input');
+  if (input) {
+    input.focus();
+  }
+}
+
+function backEnvSwitchToStep1() {
+  document.getElementById('env-switch-step-2')?.classList.add('hidden');
+  document.getElementById('env-switch-step-1')?.classList.remove('hidden');
+  const badge = document.getElementById('env-switch-step-badge');
+  if (badge) badge.textContent = 'Paso 1 de 2: Verificación de Impacto';
+}
+
+function cancelEnvSwitchModal() {
+  const modal = document.getElementById('env-switch-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+  const curProv = LAST_LIVE_STATUS?.config?.broker_provider || 'LOCAL_PAPER';
+  const sel = document.getElementById('cfg-broker-provider');
+  if (sel) sel.value = curProv;
+  syncBrokerConfigPanels();
+  PENDING_ENV_SWITCH = null;
+}
+
+function onEnvSwitchInputChanged() {
+  if (!PENDING_ENV_SWITCH) return;
+  const input = document.getElementById('env-switch-input');
+  const btn = document.getElementById('btn-env-switch-submit');
+  const val = (input?.value || '').trim().toUpperCase();
+  if (btn) {
+    btn.disabled = val !== PENDING_ENV_SWITCH.expectedPhrase;
+  }
+}
+
+async function executeConfirmedEnvSwitch() {
+  if (!PENDING_ENV_SWITCH) return;
+  const phrase = PENDING_ENV_SWITCH.expectedPhrase;
+  const fromModal = PENDING_ENV_SWITCH.fromModal;
+  const btn = document.getElementById('btn-env-switch-submit');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Conmutando...';
+  }
+  await saveLiveConfigFromUI(fromModal, phrase);
+  if (btn) {
+    btn.textContent = 'Confirmar Conmutación';
+  }
+}
+
+async function saveLiveConfigFromUI(fromModal = false, confirmPhrase = null) {
   const getVal = (id) => document.getElementById(id)?.value?.trim();
   const getNum = (id) => Number(document.getElementById(id)?.value);
   const getChk = (id) => document.getElementById(id)?.checked;
 
   const mobilePhone = getVal('cfg-mobile-phone') || '';
 
+  const newBroker = getVal('cfg-broker-provider') || 'LOCAL_PAPER';
+  const oldBroker = String(LAST_LIVE_STATUS?.config?.broker_provider || 'LOCAL_PAPER').toUpperCase();
+  const oldEnv = oldBroker === 'IBKR_LIVE' ? 'LIVE_REAL' : 'PAPER';
+  const targetEnv = newBroker === 'IBKR_LIVE' ? 'LIVE_REAL' : 'PAPER';
+
+  if (oldEnv !== targetEnv && !confirmPhrase) {
+    const phrase = targetEnv === 'LIVE_REAL' ? 'ACTIVAR REAL' : 'CAMBIAR A PAPER';
+    openEnvSwitchModal(targetEnv, phrase, fromModal);
+    return;
+  }
+
   const payload = {
     execution_mode: getVal('cfg-exec-mode'),
-    broker_provider: getVal('cfg-broker-provider'),
+    broker_provider: newBroker,
     allocated_capital_usd: getNum('cfg-capital'),
     risk_per_trade_pct: getNum('cfg-risk-pct'),
     max_fast_slot_pct: getNum('cfg-fast-cap'),
@@ -4227,13 +4379,17 @@ async function saveLiveConfigFromUI(fromModal = false) {
     ibkr_host: getVal('cfg-ibkr-host') || '127.0.0.1',
     ibkr_paper_port: getNum('cfg-ibkr-paper-port') || 4002,
     ibkr_live_port: getNum('cfg-ibkr-live-port') || 4001,
-    ibkr_exchange: getVal('cfg-ibkr-exchange') || 'TGATE',
+    ibkr_exchange: getVal('cfg-ibkr-exchange') || 'GETTEX2',
     ibkr_limit_collar_bps: getNum('cfg-ibkr-collar-bps') || 8.0,
     mobile_phone: mobilePhone,
     signal_recipient_phone: mobilePhone,
     signal_api_url: getVal('cfg-sig-url'),
     signal_apikey: getVal('cfg-sig-apikey'),
   };
+
+  if (confirmPhrase) {
+    payload.confirm_phrase = confirmPhrase;
+  }
 
   try {
     const res = await fetch('/api/live/config', {
@@ -4242,20 +4398,52 @@ async function saveLiveConfigFromUI(fromModal = false) {
       body: JSON.stringify(payload),
     });
     const data = await res.json();
+    if (!res.ok || !data.ok) {
+      if (data.requires_confirmation) {
+        openEnvSwitchModal(data.target_env || targetEnv, data.expected_phrase || (targetEnv === 'LIVE_REAL' ? 'ACTIVAR REAL' : 'CAMBIAR A PAPER'), fromModal);
+      } else {
+        const errEl = document.getElementById('env-switch-error');
+        if (errEl && !document.getElementById('env-switch-modal')?.classList.contains('hidden')) {
+          errEl.textContent = data.error || 'Error en la conmutación de entorno';
+          errEl.classList.remove('hidden');
+        } else {
+          showConfigFeedback(data.error || 'Error al guardar configuración', fromModal, true);
+        }
+      }
+      return;
+    }
+
+    // Éxito: cerrar modal de conmutación si estaba abierto
+    const switchModal = document.getElementById('env-switch-modal');
+    if (switchModal) {
+      switchModal.classList.add('hidden');
+      switchModal.classList.remove('flex');
+    }
+    PENDING_ENV_SWITCH = null;
+
     if (data.status) {
       LAST_LIVE_STATUS = data.status;
       renderLiveControlCenter(data.status, true);
     }
-    showConfigFeedback('Parámetros guardados y recargados en caliente.', fromModal);
+    const successMsg = oldEnv !== targetEnv
+      ? `Entorno conmutado a ${targetEnv === 'LIVE_REAL' ? 'DINERO REAL (IBKR Live)' : 'PAPER (Simulador)'} con época limpia.`
+      : 'Parámetros guardados y recargados en caliente.';
+    showConfigFeedback(successMsg, fromModal);
   } catch (err) {
     console.error('Error guardando configuración:', err);
+    showConfigFeedback('Error de comunicación con el servidor', fromModal, true);
   }
 }
 
-function showConfigFeedback(msg, inModal = false) {
+function showConfigFeedback(msg, inModal = false, isError = false) {
   const el = inModal ? document.getElementById('modal-save-feedback') : document.getElementById('cfg-save-feedback');
   if (!el) return;
   el.textContent = msg;
+  if (isError) {
+    el.className = 'text-xs font-semibold text-red-600 dark:text-red-400';
+  } else {
+    el.className = 'text-xs font-semibold text-brand-700 dark:text-brand-300';
+  }
   el.classList.remove('hidden');
   setTimeout(() => {
     el.classList.add('hidden');

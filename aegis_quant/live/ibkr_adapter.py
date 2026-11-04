@@ -918,12 +918,31 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 for held_sym, (held_qty, held_con, held_avg_px) in custody_map.items():
                     if held_sym in ucits_plan:
                         continue
+                    held_isin = str(getattr(held_con, "secId", "") or "").upper()
+                    # Seguridad Patrimonial: El bot JAMÁS debe tocar ni liquidar activos personales
+                    # del usuario ajenos al catálogo oficial de Aegis-Quant.
+                    is_aegis_asset = (
+                        held_sym in REVERSE_CUSTODY_TO_INTERNAL
+                        or held_isin in REVERSE_CUSTODY_TO_INTERNAL
+                        or any(
+                            s.broker_symbol == held_sym or s.isin == held_isin
+                            for s in IBKR_UCITS_EXECUTION_MAP.values()
+                        )
+                    )
+                    if not is_aegis_asset:
+                        self.store.append_log(
+                            f"Activo ajeno a Aegis-Quant ignorado en custodia: {held_sym} ({held_isin or 'Sin ISIN'}). "
+                            "Preservado intacto sin liquidar.",
+                            "INFO",
+                        )
+                        continue
+
                     spec_exit = next(
                         (s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.broker_symbol == held_sym),
                         UcitsInstrumentSpec(
                             internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(held_sym, held_sym),
                             broker_symbol=held_sym,
-                            isin=str(getattr(held_con, "secId", "") or ""),
+                            isin=held_isin,
                             yahoo_eur_ticker="",
                             issuer=held_sym,
                             fallback_eur_price=max(1.0, held_avg_px),
@@ -1191,6 +1210,21 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     con = getattr(p_item, "contract", None)
                     sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
                     isin = str(getattr(con, "secId", "") or "").upper()
+
+                    # Seguridad Patrimonial: El bot JAMÁS debe liquidar activos personales ajenos a Aegis-Quant
+                    is_aegis_asset = (
+                        sym in REVERSE_CUSTODY_TO_INTERNAL
+                        or isin in REVERSE_CUSTODY_TO_INTERNAL
+                        or any(s.broker_symbol == sym or s.isin == isin for s in IBKR_UCITS_EXECUTION_MAP.values())
+                    )
+                    if not is_aegis_asset:
+                        self.store.append_log(
+                            f"Cierre de emergencia: Activo ajeno a Aegis-Quant ignorado en custodia: {sym} ({isin or 'Sin ISIN'}). "
+                            "Preservado intacto.",
+                            "INFO",
+                        )
+                        continue
+
                     avg_px = float(getattr(p_item, "averageCost", 0.0) or 0.0)
                     mkt_px = float(getattr(p_item, "marketPrice", 0.0) or avg_px)
 
@@ -1265,3 +1299,45 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         msg = f"{self.broker_label}: Cierre de emergencia enviado para {len(liquidated)} posiciones UCITS."
         self.store.append_log(msg, "WARN")
         return True, msg
+
+    def verify_account_flat(self) -> tuple[bool, str, int, int]:
+        """
+        Verifica si la cuenta IBKR está completamente plana (0 posiciones Aegis y 0 órdenes pendientes)
+        antes de permitir una conmutación de entorno de LIVE_REAL a PAPER.
+        Retorna: (is_flat, mensaje, posiciones_count, ordenes_count)
+        """
+        cfg = self.store.get_config()
+        try:
+            with self._ib_session(cfg) as (ib, acct_id):
+                open_trades = [
+                    t
+                    for t in (ib.openTrades() or [])
+                    if getattr(getattr(t, "orderStatus", None), "status", "")
+                    in ("Submitted", "PreSubmitted", "PendingSubmit")
+                ]
+                portfolio_items = [
+                    p for p in (ib.portfolio() or []) if abs(float(getattr(p, "position", 0.0) or 0.0)) > 1e-6
+                ]
+                aegis_positions: list[str] = []
+                for p in portfolio_items:
+                    con = getattr(p, "contract", None)
+                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
+                    isin = str(getattr(con, "secId", "") or "").upper()
+                    is_aegis = (
+                        sym in REVERSE_CUSTODY_TO_INTERNAL
+                        or isin in REVERSE_CUSTODY_TO_INTERNAL
+                        or any(s.broker_symbol == sym or s.isin == isin for s in IBKR_UCITS_EXECUTION_MAP.values())
+                    )
+                    if is_aegis:
+                        aegis_positions.append(sym)
+
+                if aegis_positions or open_trades:
+                    msg = (
+                        f"La cuenta {self.broker_label} ({acct_id}) tiene {len(aegis_positions)} "
+                        f"posiciones Aegis abiertas ({', '.join(aegis_positions)}) y {len(open_trades)} órdenes pendientes."
+                    )
+                    return False, msg, len(aegis_positions), len(open_trades)
+
+                return True, f"Cuenta {self.broker_label} ({acct_id}) verificada plana (0 posiciones, 0 órdenes).", 0, 0
+        except Exception as exc:
+            return False, f"No se pudo verificar la custodia en {self.broker_label}: {exc}", -1, -1

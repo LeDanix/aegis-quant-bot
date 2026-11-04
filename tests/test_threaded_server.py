@@ -114,6 +114,94 @@ class TestThreadedServer(unittest.TestCase):
             urllib.request.urlopen(req_attack, timeout=2)
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_api_live_config_env_switch_double_confirmation(self):
+        from unittest.mock import patch
+
+        ctrl = AegisRequestHandler.get_controller()
+        # Asegurar estado inicial en PAPER
+        ctrl.store.update_config({"broker_provider": "LOCAL_PAPER", "environment": "PAPER"})
+
+        # Simular que los puertos IBKR no responden para evitar timeouts en tests unitarios
+        with patch("aegis_quant.live.ibkr_adapter._tcp_port_open", return_value=False):
+            # 1. Intentar conmutar a IBKR_LIVE sin confirm_phrase -> Debe responder HTTP 400 exigiendo confirmación
+            payload_live_unconfirmed = json.dumps({"broker_provider": "IBKR_LIVE"}).encode("utf-8")
+            req1 = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/live/config",
+                data=payload_live_unconfirmed,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx1:
+                urllib.request.urlopen(req1, timeout=3)
+            self.assertEqual(ctx1.exception.code, 400)
+            resp_data1 = json.loads(ctx1.exception.read().decode("utf-8"))
+            self.assertTrue(resp_data1["requires_confirmation"])
+            self.assertEqual(resp_data1["switch_type"], "TO_LIVE")
+            self.assertEqual(resp_data1["expected_phrase"], "ACTIVAR REAL")
+
+            # 2. Conmutar a IBKR_LIVE con confirm_phrase="ACTIVAR REAL" -> Éxito, fija época de señales a hoy
+            payload_live_confirmed = json.dumps(
+                {
+                    "broker_provider": "IBKR_LIVE",
+                    "confirm_phrase": "ACTIVAR REAL",
+                }
+            ).encode("utf-8")
+            req2 = urllib.request.Request(
+                f"http://127.0.0.1:{self.port}/api/live/config",
+                data=payload_live_confirmed,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req2, timeout=3) as resp2:
+                self.assertEqual(resp2.status, 200)
+                resp_data2 = json.loads(resp2.read().decode("utf-8"))
+                self.assertTrue(resp_data2["ok"])
+                self.assertEqual(resp_data2["config"]["broker_provider"], "IBKR_LIVE")
+                self.assertEqual(resp_data2["config"]["environment"], "LIVE_REAL")
+                self.assertTrue(bool(resp_data2["config"]["env_epoch_date"]))
+
+            # 3. Intentar volver a PAPER desde LIVE_REAL sin confirm_phrase
+            with patch(
+                "aegis_quant.live.ibkr_adapter.IBKRBrokerAdapter.verify_account_flat", return_value=(True, "Flat", 0, 0)
+            ):
+                payload_paper_unconfirmed = json.dumps({"broker_provider": "IBKR_PAPER"}).encode("utf-8")
+                req3 = urllib.request.Request(
+                    f"http://127.0.0.1:{self.port}/api/live/config",
+                    data=payload_paper_unconfirmed,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx3:
+                    urllib.request.urlopen(req3, timeout=3)
+                self.assertEqual(ctx3.exception.code, 400)
+                resp_data3 = json.loads(ctx3.exception.read().decode("utf-8"))
+                self.assertTrue(resp_data3["requires_confirmation"])
+                self.assertEqual(resp_data3["switch_type"], "TO_PAPER")
+                self.assertEqual(resp_data3["expected_phrase"], "CAMBIAR A PAPER")
+
+                # 4. Volver a PAPER con confirm_phrase="CAMBIAR A PAPER" -> Éxito
+                payload_paper_confirmed = json.dumps(
+                    {
+                        "broker_provider": "IBKR_PAPER",
+                        "confirm_phrase": "CAMBIAR A PAPER",
+                    }
+                ).encode("utf-8")
+                req4 = urllib.request.Request(
+                    f"http://127.0.0.1:{self.port}/api/live/config",
+                    data=payload_paper_confirmed,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req4, timeout=3) as resp4:
+                    self.assertEqual(resp4.status, 200)
+                    resp_data4 = json.loads(resp4.read().decode("utf-8"))
+                    self.assertTrue(resp_data4["ok"])
+                    self.assertEqual(resp_data4["config"]["broker_provider"], "IBKR_PAPER")
+                    self.assertEqual(resp_data4["config"]["environment"], "PAPER")
+
+        # Dejar limpio en LOCAL_PAPER
+        ctrl.store.update_config({"broker_provider": "LOCAL_PAPER", "environment": "PAPER"})
+
 
 if __name__ == "__main__":
     unittest.main()

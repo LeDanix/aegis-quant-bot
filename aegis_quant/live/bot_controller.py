@@ -457,9 +457,83 @@ class LiveBotController:
         )
         if stops_today:
             self._suppress_same_day_stopped_reentries(live_res, stops_today, today_ny_str)
+
+        # Filtrado de señales tácticas previas a la época del entorno activo (env_epoch_date)
+        env_epoch = str(cfg.get("env_epoch_date", "") or "").strip()
+        if env_epoch:
+            custody_symbols = {
+                str(p.get("internal_symbol", p.get("symbol", ""))).upper()
+                for p in state.get("positions", [])
+                if float(p.get("shares", p.get("qty", 0.0)) or 0.0) > 0
+            }
+            open_trades = live_res["tactical"].get("open_trades", [])
+            unadopted_symbols = set()
+            for ot in open_trades:
+                entry_d = str(ot.get("entry_date", "") or "")
+                sym = str(ot.get("symbol", "")).upper()
+                if entry_d and entry_d < env_epoch and sym not in custody_symbols:
+                    ot["unadopted"] = True
+                    ot["unadopted_reason"] = (
+                        f"Señal previa a la época del entorno ({entry_d} < {env_epoch}). "
+                        "No adoptada para evitar persecución tardía."
+                    )
+                    unadopted_symbols.add(sym)
+                else:
+                    ot["unadopted"] = False
+
+            # Si hay señales tácticas no adoptadas, omitir su peso de targets
+            if unadopted_symbols:
+                for sym in list(live_res["targets"].keys()):
+                    if sym in unadopted_symbols:
+                        core_w = float(live_res["targets"][sym].get("core_weight", 0.0) or 0.0)
+                        if core_w > 0.001:
+                            live_res["targets"][sym]["weight"] = round(core_w, 4)
+                            live_res["targets"][sym]["tactical_weight"] = 0.0
+                            live_res["targets"][sym]["motor"] = "CORE_BULL"
+                            live_res["targets"][sym]["reason"] = (
+                                f"Núcleo Inteligente Modo 3 Élite ({live_res['live_scan'].get('vts_state', 'CONTANGO')})"
+                            )
+                        else:
+                            del live_res["targets"][sym]
+
+                # Recalcular target_weights en el resumen táctico
+                live_res["tactical"]["target_weights"] = {
+                    k: round(v["weight"] * 100.0, 1) for k, v in live_res["targets"].items()
+                }
+
         self.live_scan_cache = live_res["live_scan"]
         self.tactical_status_cache = live_res["tactical"]
         return live_res["targets"]
+
+    def reset_tactical_cache_for_env_switch(self, new_env: str) -> None:
+        """
+        Limpia las cachés tácticas e inicializa de forma limpia el estado al conmutar de entorno
+        (PAPER vs LIVE_REAL), estableciendo una nueva época para no arrastrar señales viejas.
+        """
+        with self._scan_lock:
+            self.tactical_status_cache = {}
+            self.live_scan_cache = {}
+            self.market_pulse_cache = {}
+
+            target_state_path = self.store.get_state_path(new_env)
+            if not os.path.exists(target_state_path):
+                fresh = self.store._default_state()
+                cfg = self.store.get_config()
+                cap = float(cfg.get("allocated_capital_usd", 10000.0))
+                fresh["account"]["initial_capital"] = cap
+                fresh["account"]["cash_usd"] = cap
+                fresh["account"]["total_equity_usd"] = cap
+                fresh["account"]["peak_equity_usd"] = cap
+                self.store.save_state(fresh)
+
+            self.store.append_log(
+                f"Entorno reiniciado a {new_env}. Caché táctica purgada y época de señales actualizada.",
+                "INFO",
+            )
+            try:
+                self._evaluate_live_engine(refresh_remote=False)
+            except Exception:
+                pass
 
     @staticmethod
     def _build_simulated_targets(
@@ -634,7 +708,7 @@ class LiveBotController:
 
         lines.append("")
         tactical_info = getattr(self, "tactical_status_cache", None) or {}
-        open_tactical = tactical_info.get("open_trades") or []
+        open_tactical = [t for t in (tactical_info.get("open_trades") or []) if not t.get("unadopted")]
         if open_tactical:
             lines.append(f"🧠 <b>MOTORES TÁCTICOS ACTIVOS ({len(open_tactical)}):</b>")
             for ot in open_tactical:
@@ -1187,16 +1261,19 @@ class LiveBotController:
         fresh["account"]["cash_usd"] = cap
         fresh["account"]["total_equity_usd"] = cap
         fresh["account"]["peak_equity_usd"] = cap
+        today_date = datetime.now().strftime("%Y-%m-%d")
         fresh["logs"].insert(
             0,
             {
                 "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "level": "INFO",
-                "msg": f"Cuenta Paper Trading reiniciada a ${cap:,.2f} en efectivo.",
+                "msg": f"Cuenta Paper Trading reiniciada a ${cap:,.2f} en efectivo. Época táctica fijada en {today_date}.",
             },
         )
         self.store.save_state(fresh)
-        return {"ok": True, "message": f"Cuenta Paper Trading reiniciada a ${cap:,.2f}."}
+        self.store.update_config({"env_epoch_date": today_date})
+        self.reset_tactical_cache_for_env_switch("PAPER")
+        return {"ok": True, "message": f"Cuenta Paper Trading reiniciada a ${cap:,.2f} (Época: {today_date})."}
 
     def _action_test_signal(self) -> dict[str, Any]:
         cfg = self.store.get_config()
