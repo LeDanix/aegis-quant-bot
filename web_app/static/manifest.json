@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Aegis-Quant | Control Cuantitativo",
   "short_name": "Aegis-Quant",
   "description": "Sistema Cuantitativo Modo 3 Élite (6 Motores Tácticos + Estructura VIX/VIX3M + Módulo Fiscal AEAT)",
@@ -10,10 +11,34 @@
   "theme_color": "#065f46",
   "icons": [
     {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/static/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/static/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

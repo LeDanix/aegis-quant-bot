@@ -77,6 +77,29 @@ class TestThreadedServer(unittest.TestCase):
         translated = _TestHandler.translate_path(_TestHandler, "/../../etc/passwd")
         self.assertTrue(translated.endswith("__forbidden__"))
 
+    def test_icon_and_pwa_assets_served(self):
+        assets = [
+            ("/favicon.ico", "image/x-icon"),
+            ("/apple-touch-icon.png", "image/png"),
+            ("/apple-touch-icon-precomposed.png", "image/png"),
+            ("/manifest.json", "application/manifest+json"),
+            ("/static/icon-192.png", "image/png"),
+            ("/static/icon-512.png", "image/png"),
+            ("/static/icon-maskable-192.png", "image/png"),
+            ("/static/icon-maskable-512.png", "image/png"),
+            ("/static/favicon-32x32.png", "image/png"),
+            ("/static/favicon-16x16.png", "image/png"),
+            ("/static/icon.svg", "image/svg+xml"),
+        ]
+        for path, expected_mime in assets:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
+            with urllib.request.urlopen(req, timeout=2) as resp:
+                self.assertEqual(resp.status, 200, f"Failed for {path}")
+                content_type = resp.headers.get("Content-Type", "")
+                self.assertIn(expected_mime, content_type, f"Bad MIME for {path}: {content_type}")
+                body = resp.read()
+                self.assertGreater(len(body), 0, f"Empty body for {path}")
+
     def test_init_lock_is_reentrant(self):
         # Prevents regression where get_controller() holding _init_lock calls get_summary()
         with AegisRequestHandler._init_lock:

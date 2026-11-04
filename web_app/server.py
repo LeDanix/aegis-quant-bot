@@ -87,6 +87,18 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(path).path
         if parsed == "/" or parsed == "/index.html":
             return os.path.join(self.web_dir, "index.html")
+
+        # Mapeo canónico directo para iconos y manifiesto consultados en raíz por navegadores móviles y PC
+        root_static_aliases = {
+            "/favicon.ico": "favicon.ico",
+            "/apple-touch-icon.png": "apple-touch-icon.png",
+            "/apple-touch-icon-precomposed.png": "apple-touch-icon-precomposed.png",
+            "/manifest.json": "manifest.json",
+            "/manifest.webmanifest": "manifest.json",
+        }
+        if parsed in root_static_aliases:
+            return os.path.join(self.web_dir, "static", root_static_aliases[parsed])
+
         rel = os.path.normpath(parsed.lstrip("/").replace("/", os.sep))
         candidate = os.path.abspath(os.path.join(self.web_dir, rel))
         if os.path.commonpath([os.path.abspath(self.web_dir), candidate]) != os.path.abspath(self.web_dir):
@@ -238,27 +250,37 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
                 pass
             return
 
-        # Servir activos estáticos locales (HTML, CSS compilado, JS, SVG) con gzip y MIME explícito
+        # Servir activos estáticos locales (HTML, CSS compilado, JS, SVG, PNG, ICO, JSON) con MIME explícito
         local_file = self.translate_path(self.path)
         if os.path.isfile(local_file):
             ext = os.path.splitext(local_file)[1].lower()
+            basename = os.path.basename(local_file).lower()
             mime_map = {
                 ".html": "text/html; charset=utf-8",
                 ".css": "text/css; charset=utf-8",
                 ".js": "application/javascript; charset=utf-8",
-                ".json": "application/json; charset=utf-8",
+                ".json": "application/manifest+json; charset=utf-8"
+                if "manifest" in basename
+                else "application/json; charset=utf-8",
+                ".webmanifest": "application/manifest+json; charset=utf-8",
                 ".svg": "image/svg+xml",
+                ".png": "image/png",
+                ".ico": "image/x-icon",
             }
             if ext in mime_map:
                 try:
                     with open(local_file, "rb") as f:
                         payload = f.read()
-                    use_gzip = len(payload) > 1024 and self._client_accepts_gzip()
+                    # Comprimir texto/JSON/SVG; no recomprimir imágenes binarias ya comprimidas (.png, .ico)
+                    is_text_or_svg = ext in (".html", ".css", ".js", ".json", ".webmanifest", ".svg")
+                    use_gzip = is_text_or_svg and len(payload) > 1024 and self._client_accepts_gzip()
                     if use_gzip:
                         payload = gzip.compress(payload, compresslevel=6)
                     self.send_response(200)
                     self.send_header("Content-Type", mime_map[ext])
-                    if "echarts.min.js" in local_file:
+                    if ext in (".png", ".ico", ".svg"):
+                        self.send_header("Cache-Control", "public, max-age=604800")
+                    elif "echarts.min.js" in local_file:
                         self.send_header("Cache-Control", "public, max-age=86400")
                     else:
                         self.send_header("Cache-Control", "no-cache, must-revalidate")
