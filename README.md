@@ -103,6 +103,67 @@ Navigate to:
 5. **M5 Volatility Crush**: Rapid mean-reversion engine capitalizing on acute implied volatility collapse following systemic panic events.
 6. **M6 TOTM Flow (Turn-of-the-Month)**: Institutional liquidity harvester capturing end-of-month and beginning-of-month pension/payroll rebalancing flows under Contango regime.
 
+### Algorithmic Decision Tree & Cash Hierarchy (15:55 NY / 21:55 CET)
+
+```mermaid
+flowchart TD
+    Start["⏰ 15:55 NY / 21:55 CET: Daily Alpha Scan"] --> Exits["1. Active Exit Check<br/>(Stop Loss ATR, Targets, or Time Stops)"]
+
+    Exits -->|Yes| ClosePos["Execute exits & release capital to Cash"]
+    Exits -->|No| MacroCheck
+    ClosePos --> MacroCheck["2. Macro Regime Filter: VTS Curve (VIX / VIX3M)"]
+
+    MacroCheck -->|VTS >= 1.00: Backwardation| PanicRoute["⚠️ Institutional Panic / Inverted Curve"]
+    MacroCheck -->|VTS < 1.00: Contango| NormalRoute["✅ Normal / Healthy Regime"]
+
+    %% PANIC ROUTE
+    PanicRoute --> CheckM5{"VTS compression post-spike >= 1.00<br/>with RSI(2) < 45 and price floor?"}
+    CheckM5 -->|Yes| M5["⚡ MOTOR 5: Vol-Crush (LONG SPY/QQQ)<br/>Captures dealer gamma/vanna unwinding"]
+    CheckM5 -->|No| BunkerCash["🛑 0% Passive Equities (Bunker Mode)<br/>👉 100% of Capital in Preserved Cash"]
+
+    %% NORMAL ROUTE: TACTICAL ENGINES
+    NormalRoute --> EvalTactical["3. Tactical Evaluation M1-M6 (Priority #1)"]
+
+    EvalTactical --> M1Check{"M1: Close > SMA200<br/>and RSI(2) < 10?"}
+    M1Check -->|Yes| M1["🎯 MOTOR 1: Pullback (LONG SPY/QQQ)<br/>Mean reversion on oversold equity"]
+
+    EvalTactical --> M2Check{"M2: RSI(2) < 20 and VIX<br/>rolling over post-spike >= 20?"}
+    M2Check -->|Yes| M2["📊 MOTOR 2: VIX Divergence (LONG SPY/QQQ)<br/>Put-protection exhaustion"]
+
+    EvalTactical --> M3Check{"M3: Close < SMA200 and<br/>overbought bear bounce?"}
+    M3Check -->|Yes| M3["📉 MOTOR 3: Bear Short (SHORT SPY/QQQ)<br/>Crisis Alpha"]
+
+    EvalTactical --> M4Check{"M4: 20-day Donchian Breakout<br/>with SMA50 > SMA200?"}
+    M4Check -->|Yes| M4["⛏️ MOTOR 4: CTA Trend (LONG GLD/USO/ZS/TLT)<br/>Cross-asset trend following"]
+
+    EvalTactical --> M6Check{"M6: Month-End T-1..T+4<br/>with RSI(2) < 35?"}
+    M6Check -->|Yes| M6["📆 MOTOR 6: TOTM Flow (LONG SPY/QQQ)<br/>Institutional payroll & pension flow"]
+
+    %% SLOTS & RISK SIZING
+    M1 & M2 & M3 & M4 & M5 & M6 --> SlotCheck{"Free slot (< 3 trades)<br/>and Available Cash >= 15%?"}
+    SlotCheck -->|Yes| SizeKelly["Size via Meta-Kelly Parity (15% to 55% per asset)"]
+    SlotCheck -->|No| RejectTrade["Reject signal (Overleveraging prevention)"]
+
+    SizeKelly --> OccupiedCap["Active Tactical Tranches Allocated"]
+    RejectTrade --> CalcIdle
+    M1Check & M2Check & M3Check & M4Check & M6Check -->|Conditions not met| CalcIdle
+    OccupiedCap --> CalcIdle["4. Calculate Idle Remaining Capital<br/>(100% - Tactical Tranches)"]
+
+    %% CORE MODE 3 & CASH SIZING
+    CalcIdle --> CheckIdleCap{"Idle Capital Remaining >= 2%?"}
+    CheckIdleCap -->|No| FullTactical["Portfolio 100% full of Tactical Trades<br/>👉 CASH: 0%"]
+    CheckIdleCap -->|Yes| CoreRegime["5. Adaptive Core Mode 3 Allocation on Idle Capital"]
+
+    CoreRegime --> RegSwitch{"Macro Evaluation of SPY & VIX"}
+
+    RegSwitch -->|SPY > SMA50 & VIX < 21| CoreBull["🟢 Quiet Bull Regime:<br/>100% of idle capital to SPY (55-85%) and QQQ (15-45%)<br/>👉 CASH: 0%"]
+    RegSwitch -->|SPY > SMA50 & VIX 21-24| CoreMod["🟡 Moderate Bull Regime:<br/>50% of idle capital to SPY<br/>👉 CASH: 50% of idle capital in Cash"]
+    RegSwitch -->|SPY < SMA50: Defensive| CoreDef["🟠 Defensive Regime:<br/>0% in Passive Equities (up to 30% Gold if trending)<br/>👉 CASH: 70% to 100% of idle capital in Cash"]
+    RegSwitch -->|VTS >= 1.00: Panic| CoreCrisis["🔴 Crisis / Backwardation Regime:<br/>0% in Passive Equities<br/>👉 CASH: 100% in Preserved Cash"]
+
+    CoreBull & CoreMod & CoreDef & CoreCrisis & FullTactical & BunkerCash --> FinalBalance["💼 Total Portfolio = Tactical + Core + Cash = 100%"]
+```
+
 ---
 
 ## Dual-Clock Execution Architecture ("Doble Contador")

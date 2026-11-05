@@ -7,6 +7,8 @@ Este documento describe la arquitectura, el funcionamiento de cada una de las pa
 ## Índice de Contenidos
 
 1. [Arquitectura General y Dinámica de Doble Contador](#1-arquitectura-general-y-dinámica-de-doble-contador)
+   - [A. Dinámica de Doble Contador: Reloj 1 y Reloj 2](#a-dinámica-de-doble-contador-reloj-1-y-reloj-2)
+   - [B. Árbol de Decisión Algorítmico y Jerarquía de Liquidez (A las 21:55 CET)](#b-árbol-de-decisión-algorítmico-y-jerarquía-de-liquidez-a-las-2155-cet)
 2. [Sección 1: Inicio (Centro de Mando)](#2-sección-1-inicio-centro-de-mando)
 3. [Sección 2: Cartera (Posiciones y Órdenes)](#3-sección-2-cartera-posiciones-y-órdenes)
 4. [Sección 3: ETFs (Gráficas de Precios y Ficha Europea)](#4-sección-3-etfs-gráficas-de-precios-y-ficha-europea)
@@ -24,6 +26,8 @@ Este documento describe la arquitectura, el funcionamiento de cada una de las pa
 
 Aegis-Quant es un sistema de inversión sistemática 100% autónomo que opera mediante una **Arquitectura de Doble Contador**, separando la generación de rentabilidad al cierre de la defensa continua frente a desplomes intradía:
 
+### A. Dinámica de Doble Contador: Reloj 1 y Reloj 2
+
 1. **Reloj 1 — Reloj Principal de Alfa (`15:55 America/New_York` / `21:55 Madrid`, 1 vez al día):**
    - Único momento del día autorizado para **abrir nuevas entradas tácticas (`M1`–`M6`)**, ejecutar **salidas por toma de beneficios consolidada** (`Close > SMA5`, `RSI(2) > 75`) y rebalancear el **Core Modo 3 Élite** (`SPY` / `QQQ` / refugios).
    - Ajusta dinámicamente las dos semanas anuales de desincronización horaria DST entre EE. UU. y Europa (`20:55 CET` vs `21:55 CET`), operando siempre en el pico de liquidez institucional y capturando íntegra la prima nocturna (*Overnight Drift*).
@@ -33,6 +37,86 @@ Aegis-Quant es un sistema de inversión sistemática 100% autónomo que opera me
    - **Ejecución limpia y Cooldown Anti-Whipsaw:** Mientras el precio respeta el stop, el Centinela no ejecuta órdenes ni envía notificaciones. Si un desplome agudo intradía perfora el stop, liquida de inmediato **solo el tramo táctico afectado** (preservando intacto el tramo Core si comparten activo), envía un resumen `🔴 OPERACIÓN CERRADA` a Signal e impide recomprar ese motor durante el cierre de las `15:55 NY` de ese mismo día.
 - **Vehículos de Inversión:** ETFs/ETPs UCITS de réplica física y acumulación negociados en la bolsa alemana **Tradegate Exchange (TGATE)** en **Euros (€)**, evitando la conversión de divisas en Interactive Brokers y cumpliendo al 100% la normativa europea PRIIPs / MiFID II.
 - **Estructura de Capital:** Sin apalancamiento financiero, sin deuda y sin derivados sintéticos x3. La exposición total nunca supera el 100% del capital.
+
+### B. Árbol de Decisión Algorítmico y Jerarquía de Liquidez (A las 21:55 CET)
+
+A las **21:55 CET (15:55 Nueva York)**, el bot despierta y evalúa el mercado de forma secuencial y determinista. El siguiente árbol de decisión resume cómo se evalúan y activan los motores, cómo se calcula el peso de cada posición y **en qué circunstancias el capital se mantiene en liquidez/efectivo**:
+
+```mermaid
+flowchart TD
+    Start["⏰ 21:55 CET: Escaneo Diario de Mercado"] --> Exits["1. ¿Hay salidas de posiciones abiertas?<br/>(Stop Loss ATR, Targets o Time Stops)"]
+
+    Exits -->|Sí| ClosePos["Ejecutar salidas y liberar capital a Liquidez"]
+    Exits -->|No| MacroCheck
+    ClosePos --> MacroCheck["2. Filtro Macro: Curva VTS (VIX / VIX3M)"]
+
+    MacroCheck -->|VTS >= 1.00: Backwardation| PanicRoute["⚠️ Pánico Institucional / Inversión de Curva"]
+    MacroCheck -->|VTS < 1.00: Contango| NormalRoute["✅ Régimen Normal / Saludable"]
+
+    %% RUTA PANICO
+    PanicRoute --> CheckM5{"¿Colapso de VTS tras pico >= 1.00<br/>con RSI(2) < 45 y suelo de precio?"}
+    CheckM5 -->|Sí| M5["⚡ MOTOR 5: Vol-Crush (LONG SPY/QQQ)<br/>Captura descompresión y flujo Vanna"]
+    CheckM5 -->|No| BunkerCash["🛑 0% Bolsa Pasiva (Modo Búnker)<br/>👉 100% del Capital en Liquidez / Efectivo"]
+
+    %% RUTA NORMAL: MOTORES TACTICOS
+    NormalRoute --> EvalTactical["3. Evaluación Táctica M1-M6 (Prioridad #1)"]
+
+    EvalTactical --> M1Check{"M1: ¿Close > SMA200<br/>y RSI(2) < 10?"}
+    M1Check -->|Sí| M1["🎯 MOTOR 1: Pullback (LONG SPY/QQQ)<br/>Reversión a la media"]
+
+    EvalTactical --> M2Check{"M2: ¿RSI(2) < 20 y VIX<br/>cayendo tras pico >= 20?"}
+    M2Check -->|Sí| M2["📊 MOTOR 2: Divergencia VIX (LONG SPY/QQQ)<br/>Agotamiento de coberturas put"]
+
+    EvalTactical --> M3Check{"M3: ¿Close < SMA200 y<br/>rebote sobrecomprado?"}
+    M3Check -->|Sí| M3["📉 MOTOR 3: Bear Short (SHORT SPY/QQQ)<br/>Crisis Alpha"]
+
+    EvalTactical --> M4Check{"M4: ¿Ruptura Donchian 20d<br/>con SMA50 > SMA200?"}
+    M4Check -->|Sí| M4["⛏️ MOTOR 4: CTA Trend (LONG GLD/USO/ZS/TLT)<br/>Tendencias en materias primas y bonos"]
+
+    EvalTactical --> M6Check{"M6: ¿Fin de mes T-1..T+4<br/>con RSI(2) < 35?"}
+    M6Check -->|Sí| M6["📆 MOTOR 6: TOTM Flow (LONG SPY/QQQ)<br/>Flujo pasivo institucional"]
+
+    %% SLOTS Y FILTRADO DE RIESGO
+    M1 & M2 & M3 & M4 & M5 & M6 --> SlotCheck{"¿Hay slot libre (< 3 trades)<br/>y Liquidez Disponible >= 15%?"}
+    SlotCheck -->|Sí| SizeKelly["Dimensionar vía Meta-Kelly (15% a 55% por activo)"]
+    SlotCheck -->|No| RejectTrade["Descartar señal (Protección de sobreapalancamiento)"]
+
+    SizeKelly --> OccupiedCap["Capital Táctico Asignado en Custodia"]
+    RejectTrade --> CalcIdle
+    M1Check & M2Check & M3Check & M4Check & M6Check -->|No cumple condición| CalcIdle
+    OccupiedCap --> CalcIdle["4. Cálculo del Capital Ocioso Restante<br/>(100% - Capital Táctico Ocupado)"]
+
+    %% CORE MODO 3 Y ASIGNACION DE LIQUIDEZ
+    CalcIdle --> CheckIdleCap{"¿Queda Capital Ocioso >= 2%?"}
+    CheckIdleCap -->|No| FullTactical["Cartera 100% copada por Motores Tácticos<br/>👉 LIQUIDEZ: 0%"]
+    CheckIdleCap -->|Sí| CoreRegime["5. Asignación del Core Modo 3 Élite sobre Capital Ocioso"]
+
+    CoreRegime --> RegSwitch{"Evaluación Macro de SPY y VIX"}
+
+    RegSwitch -->|SPY > SMA50 y VIX < 21| CoreBull["🟢 Régimen Alcista Limpio:<br/>100% del ocioso a SPY (55-85%) y QQQ (15-45%)<br/>👉 LIQUIDEZ: 0%"]
+    RegSwitch -->|SPY > SMA50 y VIX 21-24| CoreMod["🟡 Régimen Alcista Moderado:<br/>50% del ocioso a SPY<br/>👉 LIQUIDEZ: 50% del ocioso en Efectivo"]
+    RegSwitch -->|SPY < SMA50: Defensivo| CoreDef["🟠 Régimen Defensivo (Ayer):<br/>0% en Bolsa Pasiva (hasta 30% a Oro si sube)<br/>👉 LIQUIDEZ: 70% a 100% del ocioso en Efectivo"]
+    RegSwitch -->|VTS >= 1.00: Pánico| CoreCrisis["🔴 Régimen Crisis / Backwardation:<br/>0% en Bolsa Pasiva<br/>👉 LIQUIDEZ: 100% en Efectivo Preservado"]
+
+    CoreBull & CoreMod & CoreDef & CoreCrisis & FullTactical & BunkerCash --> FinalBalance["💼 Cartera Consolidada = Tácticos + Core + Efectivo = 100%"]
+```
+
+#### Reglas de Prioridad y Gestión de Liquidez
+
+1. **Prioridad Absoluta de los Motores Tácticos (M1 a M6):**
+   - Son operaciones con asimetría positiva y alta probabilidad estadística. Si se detecta una señal válida, se le asigna entre el **15% y el 55%** del capital total (vía paridad de riesgo Meta-Kelly según la distancia al stop loss ATR).
+   - Máximo 3 posiciones tácticas en paralelo (`max_slots = 3`) y nunca dos motores sobre el mismo activo a la vez.
+   - Requiere un mínimo del **15% de liquidez disponible** en cuenta para poder entrar; si la liquidez es inferior, la nueva señal se descarta para proteger la cartera y nunca se desinvierte una posición previa de forma prematura.
+
+2. **El Core Modo 3 Élite solo gestiona el Capital Ocioso:**
+   - La suma de todas las posiciones (Tácticos + Core) **jamás supera el 100%** (0% apalancamiento, 0% deuda).
+   - $\text{Capital Ocioso} = 100\% - \text{Capital Ocupado por Motores Tácticos}$.
+   - Si los motores tácticos ocupan el 70% de la cuenta, el Core únicamente despliega sobre el 30% restante.
+
+3. **¿Cuándo y por qué el capital permanece en Liquidez / Efectivo?:**
+   - **En Régimen Defensivo (`BEAR_DEFENSIVE`):** Cuando el SPY cotiza por debajo de su media de 50 sesiones (`SMA50`), el Core apaga la exposición pasiva a renta variable (0%). Si ningún motor táctico activa señal de sobreventa, **entre el 70% y el 100% de la cuenta se mantiene en liquidez remunerada** para esquivar correcciones profundas.
+   - **En Régimen de Volatilidad Moderada (`BULL_MODERATE_VOL`):** Si el VIX se sitúa entre 21 y 24, el Core solo despliega el 50% de la liquidez ociosa en SPY, reservando el otro **50% en efectivo**.
+   - **En Pánico / Inversión de Curva (`BEAR_CRISIS_BACKWARDATION`):** Con $\text{VTS} \ge 1,00$, el sistema activa el **Modo Búnker** (0% en bolsa pasiva y 100% en liquidez preservada), salvo que se active el Motor 5 por colapso de volatilidad.
 
 ---
 
