@@ -141,8 +141,8 @@ class TestThreadedServer(unittest.TestCase):
         from unittest.mock import patch
 
         ctrl = AegisRequestHandler.get_controller()
-        # Asegurar estado inicial en PAPER
-        ctrl.store.update_config({"broker_provider": "LOCAL_PAPER", "environment": "PAPER"})
+        # Asegurar estado inicial en PAPER (IBKR_PAPER)
+        ctrl.store.update_config({"broker_provider": "IBKR_PAPER", "environment": "PAPER"})
 
         # Simular que los puertos IBKR no responden para evitar timeouts en tests unitarios
         with patch("aegis_quant.live.ibkr_adapter._tcp_port_open", return_value=False):
@@ -222,8 +222,8 @@ class TestThreadedServer(unittest.TestCase):
                     self.assertEqual(resp_data4["config"]["broker_provider"], "IBKR_PAPER")
                     self.assertEqual(resp_data4["config"]["environment"], "PAPER")
 
-        # Dejar limpio en LOCAL_PAPER
-        ctrl.store.update_config({"broker_provider": "LOCAL_PAPER", "environment": "PAPER"})
+        # Dejar limpio en IBKR_PAPER
+        ctrl.store.update_config({"broker_provider": "IBKR_PAPER", "environment": "PAPER"})
 
 
 if __name__ == "__main__":

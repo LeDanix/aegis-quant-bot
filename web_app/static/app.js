@@ -551,6 +551,8 @@ async function loadEtfData(symbol, forceRefresh = false) {
 
   const indicator = document.getElementById('etf-loading-indicator');
   if (indicator) indicator.classList.remove('hidden');
+  const refreshIcon = document.getElementById('etf-refresh-icon');
+  if (refreshIcon) refreshIcon.classList.add('animate-spin-reverse');
   etfFetchInFlight = true;
 
   try {
@@ -589,6 +591,7 @@ async function loadEtfData(symbol, forceRefresh = false) {
     if (chgEl) chgEl.textContent = 'Error cargando serie de precios.';
   } finally {
     etfFetchInFlight = false;
+    if (refreshIcon) refreshIcon.classList.remove('animate-spin-reverse');
     if (indicator) indicator.classList.add('hidden');
   }
 }
@@ -617,26 +620,18 @@ function renderEtfQuickCards() {
 
   container.innerHTML = ETF_CATALOG.map((item) => {
     const isActive = item.symbol === ACTIVE_ETF_SYMBOL;
-    const dayChg = Number(item.day_change_pct || 0);
-    const chgCls = dayChg >= 0
-      ? 'text-brand-700 dark:text-brand-300'
-      : 'text-red-700 dark:text-red-400';
     const cardCls = isActive
-      ? 'border-brand-700 bg-brand-50/80 dark:bg-slate-800 dark:border-brand-500 ring-1 ring-brand-700/20'
+      ? 'border-brand-700 bg-brand-50/90 dark:bg-slate-800 dark:border-brand-500 ring-1 ring-brand-700/20'
       : 'border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800/70';
     const ucitsShort = String(item.ucits_ticker || '').split(' / ')[0];
+    const name = item.display_name || item.name || '';
 
     return `
       <button type="button" onclick="selectEtfSymbol('${escHtml(item.symbol)}')"
-        class="p-2.5 rounded-md border ${cardCls} text-left transition">
-        <div class="flex items-center justify-between gap-1 font-mono">
-          <span class="text-xs font-bold text-slate-900 dark:text-slate-100">${escHtml(item.symbol)}</span>
-          <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">${escHtml(ucitsShort)}</span>
-        </div>
-        <div class="flex items-baseline justify-between gap-1 mt-1.5 font-mono tabular-nums">
-          <span class="text-xs font-bold text-slate-800 dark:text-slate-200">$${Number(item.last_close).toFixed(2)}</span>
-          <span class="text-[11px] font-semibold ${chgCls}">${fmtPct(dayChg)}</span>
-        </div>
+        class="shrink-0 px-3 py-1.5 rounded-lg border ${cardCls} text-left transition flex items-center gap-2">
+        <span class="text-xs font-bold font-mono text-slate-900 dark:text-slate-100">${escHtml(item.symbol)}</span>
+        <span class="text-[10px] font-semibold px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">${escHtml(ucitsShort)}</span>
+        <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:inline">${escHtml(name)}</span>
       </button>
     `;
   }).join('');
@@ -698,6 +693,57 @@ function renderEtfDetailHeader(etfData) {
   setTxt('etf-meta-dist', `Distancia a SMA(200): ${fmtPct(m.dist_sma200_pct)} · 1M: ${fmtPct(m.ret_1m_pct)}`);
   setTxt('etf-meta-engines', meta.engines);
   setTxt('etf-meta-class', meta.asset_class);
+  updateEtfChartRangeReturn();
+}
+
+function updateEtfChartRangeReturn() {
+  const retEl = document.getElementById('etf-chart-range-ret');
+  if (!retEl) return;
+  const etfData = ETF_DATA_CACHE[ACTIVE_ETF_SYMBOL];
+  if (!etfData) {
+    retEl.textContent = '--';
+    return;
+  }
+
+  const isHourly = (ETF_RANGE === '1D' || ETF_RANGE === '1S');
+  const s = (isHourly && etfData.hourly_series) ? etfData.hourly_series : etfData.series;
+  if (!s || !s.dates || !s.closes || s.closes.length === 0) {
+    retEl.textContent = '--';
+    return;
+  }
+
+  const n = s.closes.length;
+  let startPct = computeEtfZoomStartPct(s.dates, ETF_RANGE, isHourly);
+  let endPct = 100;
+  if (etfChart) {
+    try {
+      const opt = etfChart.getOption();
+      if (opt && Array.isArray(opt.dataZoom) && opt.dataZoom[0]) {
+        if (typeof opt.dataZoom[0].start === 'number') startPct = opt.dataZoom[0].start;
+        if (typeof opt.dataZoom[0].end === 'number') endPct = opt.dataZoom[0].end;
+      }
+    } catch (e) {}
+  }
+
+  let startIdx = Math.max(0, Math.min(n - 1, Math.floor((startPct / 100) * n)));
+  let endIdx = Math.max(0, Math.min(n - 1, Math.floor((endPct / 100) * n)));
+  if (endIdx <= startIdx && n > 1) {
+    startIdx = 0;
+    endIdx = n - 1;
+  }
+
+  const pStart = Number(s.closes[startIdx]);
+  const pEnd = Number(s.closes[endIdx]);
+  if (!pStart || !pEnd) {
+    retEl.textContent = '--';
+    return;
+  }
+
+  const rangePct = ((pEnd - pStart) / pStart) * 100;
+  retEl.textContent = fmtPct(rangePct);
+  retEl.className = `text-xs sm:text-sm font-bold font-mono tabular-nums ${
+    rangePct >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400'
+  }`;
 }
 
 function computeEtfZoomStartPct(datesOrCount, rangeKey, isHourly = false) {
@@ -793,6 +839,7 @@ function setEtfRange(rangeKey) {
       });
     }
   }
+  updateEtfChartRangeReturn();
 }
 
 function setEtfChartType(chartType) {
@@ -802,13 +849,13 @@ function setEtfChartType(chartType) {
 
   if (btnLine) {
     btnLine.className = ETF_CHART_TYPE === 'line'
-      ? 'px-2.5 py-1 rounded font-semibold bg-brand-700 text-white transition'
-      : 'px-2.5 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+      ? 'p-1.5 rounded font-semibold bg-brand-700 text-white transition'
+      : 'p-1.5 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
   }
   if (btnCandle) {
     btnCandle.className = ETF_CHART_TYPE === 'candle'
-      ? 'px-2.5 py-1 rounded font-semibold bg-brand-700 text-white transition'
-      : 'px-2.5 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
+      ? 'p-1.5 rounded font-semibold bg-brand-700 text-white transition'
+      : 'p-1.5 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition';
   }
 
   if (ETF_DATA_CACHE[ACTIVE_ETF_SYMBOL]) {
@@ -1066,6 +1113,11 @@ function renderEtfPriceChart(resetRange = false) {
 
   etfChart.setOption(option, true);
   etfChart.resize();
+  updateEtfChartRangeReturn();
+  etfChart.off('datazoom');
+  etfChart.on('datazoom', () => {
+    updateEtfChartRangeReturn();
+  });
 }
 
 function refreshActivePerfSubTabCharts() {
@@ -1225,7 +1277,7 @@ function openDestructiveConfirmModal(actionName) {
       descEl.textContent = 'Precaución: El bot opera de forma programada a las 21:55 CET. Forzar un escaneo fuera de hora evaluará precios intradía y ejecutará compras o ventas en el bróker si el modo es Automático.';
     }
     if (ctxEl) {
-      ctxEl.textContent = `Bróker: ${LAST_LIVE_STATUS?.config?.broker_provider || 'LOCAL_PAPER'} · Modo: ${LAST_LIVE_STATUS?.config?.execution_mode || 'AUTO_100'}`;
+      ctxEl.textContent = `Bróker: ${LAST_LIVE_STATUS?.config?.broker_provider || 'IBKR_PAPER'} · Modo: ${LAST_LIVE_STATUS?.config?.execution_mode || 'AUTO_100'}`;
     }
     if (confirmBtn) confirmBtn.textContent = 'Forzar Escaneo Ahora';
   } else {
@@ -3249,10 +3301,24 @@ function renderLiveScan() {
 
   const tac = LAST_LIVE_STATUS?.tactical;
   const live = APP_DATA?.live_scan;
+  const pulse = LAST_LIVE_STATUS?.market_pulse;
+
+  let vixPrice = pulse?.VIX?.price ?? live?.vix_close;
+  let vix3mPrice = pulse?.VIX3M?.price ?? live?.vix3m_close;
+  let vtsRatio = tac?.vts_ratio ?? live?.vts_ratio;
+
+  // Actualización recurrente en vivo con el pulso de mercado si ambos índices cotizan
+  if (pulse?.VIX?.price && pulse?.VIX3M?.price && Number(pulse.VIX3M.price) > 0) {
+    vixPrice = Number(pulse.VIX.price);
+    vix3mPrice = Number(pulse.VIX3M.price);
+    vtsRatio = vixPrice / vix3mPrice;
+  }
 
   const asOf = tac?.data_as_of || live?.as_of_date || '--';
-  const vtsState = tac?.vts_state || live?.vts_state || 'CONTANGO';
-  const vtsRatio = tac?.vts_ratio ?? live?.vts_ratio;
+  let vtsState = tac?.vts_state || live?.vts_state || 'CONTANGO';
+  if (vtsRatio !== undefined && vtsRatio !== null) {
+    vtsState = Number(vtsRatio) > 1.0 ? 'BACKWARDATION' : 'CONTANGO';
+  }
 
   if (dateEl) dateEl.textContent = asOf;
   if (badgeEl) {
@@ -3261,14 +3327,14 @@ function renderLiveScan() {
   }
   const ratioValEl = document.getElementById('live-vts-ratio-val');
   if (ratioValEl) {
-    ratioValEl.textContent = vtsRatio !== undefined ? Number(vtsRatio).toFixed(3) : '--';
+    ratioValEl.textContent = (vtsRatio !== undefined && vtsRatio !== null) ? Number(vtsRatio).toFixed(3) : '--';
   }
   const vixLevelsEl = document.getElementById('live-vix-levels');
   if (vixLevelsEl) {
-    if (live && live.vix_close !== undefined) {
-      vixLevelsEl.textContent = `VIX: ${Number(live.vix_close).toFixed(2)} · VIX3M: ${Number(live.vix3m_close).toFixed(2)}`;
+    if (vixPrice !== undefined && vix3mPrice !== undefined) {
+      vixLevelsEl.textContent = `VIX: ${Number(vixPrice).toFixed(2)} · VIX3M: ${Number(vix3mPrice).toFixed(2)}`;
     } else {
-      vixLevelsEl.textContent = 'VIX / VIX3M Estructura Temporal';
+      vixLevelsEl.textContent = 'VIX / VIX3M';
     }
   }
   const shieldEl = document.getElementById('live-vts-shield-status');
@@ -3278,9 +3344,9 @@ function renderLiveScan() {
     shieldEl.className = isBack ? 'font-semibold text-red-700 dark:text-red-400' : 'font-semibold text-brand-700 dark:text-brand-300';
   }
   if (detailEl) {
-    if (live && live.vix_close !== undefined) {
-      const ratioTxt = vtsRatio !== undefined ? Number(vtsRatio).toFixed(3) : live.vts_ratio;
-      detailEl.textContent = `VIX ${live.vix_close} · VIX3M ${live.vix3m_close} · VTS ${ratioTxt}`;
+    if (vixPrice !== undefined && vix3mPrice !== undefined) {
+      const ratioTxt = (vtsRatio !== undefined && vtsRatio !== null) ? Number(vtsRatio).toFixed(3) : '--';
+      detailEl.textContent = `VIX ${Number(vixPrice).toFixed(2)} · VIX3M ${Number(vix3mPrice).toFixed(2)} · VTS ${ratioTxt}`;
     } else if (vtsRatio !== undefined) {
       detailEl.textContent = `Ratio VTS: ${Number(vtsRatio).toFixed(3)}`;
     }
@@ -3545,7 +3611,7 @@ function renderTacticalEnginesCard(data, cfg) {
     sectionsHtml += `
       <div class="space-y-2">
         <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-          <span>Señales Tácticas en Curso (Modelo Teórico)</span>
+          <span>Señales Tácticas en Curso</span>
           <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'señal' : 'señales'}</span>
         </div>
         <div class="space-y-1.5">
@@ -3588,8 +3654,7 @@ function renderTacticalEnginesCard(data, cfg) {
   }
 
   if (signalsToday.length > 0) {
-    const sigDate = signalsToday[0]?.date || '';
-    const headerTitle = sigDate ? `Señales Disparadas (${sigDate})` : `Señales Disparadas (${signalsToday.length})`;
+    const headerTitle = 'Señales Disparadas';
     const divider = openTrades.length > 0 ? '<div class="border-t border-slate-200 dark:border-slate-700 my-2.5"></div>' : '';
 
     sectionsHtml += `
@@ -3813,15 +3878,14 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
 }
 
 function formatBrokerProviderLabel(provider) {
-  const p = String(provider || 'LOCAL_PAPER').toUpperCase();
-  if (p === 'IBKR_PAPER') return 'Paper Trading IBKR';
+  const p = String(provider || 'IBKR_PAPER').toUpperCase();
   if (p === 'IBKR_LIVE') return 'IBKR Real';
-  return 'Paper Local';
+  return 'Paper Trading IBKR';
 }
 
 function syncBrokerConfigPanels() {
   const sel = document.getElementById('cfg-broker-provider');
-  const prov = String(sel?.value || 'LOCAL_PAPER').toUpperCase();
+  const prov = String(sel?.value || 'IBKR_PAPER').toUpperCase();
   const ibkrPanel = document.getElementById('panel-ibkr-config');
   const isIbkr = prov === 'IBKR_PAPER' || prov === 'IBKR_LIVE';
   if (ibkrPanel) ibkrPanel.classList.toggle('hidden', !isIbkr);
@@ -3831,8 +3895,8 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (data?.config) {
     const resetPanel = document.getElementById('panel-reset-paper');
     if (resetPanel) {
-      const prov = String(data.config.broker_provider || 'LOCAL_PAPER').toUpperCase();
-      const isPaper = prov === 'LOCAL_PAPER' || prov === 'IBKR_PAPER';
+      const prov = String(data.config.broker_provider || 'IBKR_PAPER').toUpperCase();
+      const isPaper = prov === 'IBKR_PAPER' || prov === 'LOCAL_PAPER';
       resetPanel.style.display = isPaper ? 'flex' : 'none';
     }
   }
@@ -4197,7 +4261,7 @@ function renderLiveControlCenter(data, populateForm = false) {
     setChk('chk-m6', em.M6_TOTM !== false);
     updateEngineStateLabels();
 
-    setVal('cfg-broker-provider', cfg.broker_provider || 'LOCAL_PAPER');
+    setVal('cfg-broker-provider', (cfg.broker_provider === 'IBKR_LIVE') ? 'IBKR_LIVE' : 'IBKR_PAPER');
 
     // Sincronizar selector fiscal con el entorno activo si el usuario no lo ha cambiado manualmente
     const aeatEnv = document.getElementById('aeat-env-select');
@@ -4359,7 +4423,7 @@ function cancelEnvSwitchModal() {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   }
-  const curProv = LAST_LIVE_STATUS?.config?.broker_provider || 'LOCAL_PAPER';
+  const curProv = LAST_LIVE_STATUS?.config?.broker_provider || 'IBKR_PAPER';
   const sel = document.getElementById('cfg-broker-provider');
   if (sel) sel.value = curProv;
   syncBrokerConfigPanels();
@@ -4398,8 +4462,8 @@ async function saveLiveConfigFromUI(fromModal = false, confirmPhrase = null) {
 
   const mobilePhone = getVal('cfg-mobile-phone') || '';
 
-  const newBroker = getVal('cfg-broker-provider') || 'LOCAL_PAPER';
-  const oldBroker = String(LAST_LIVE_STATUS?.config?.broker_provider || 'LOCAL_PAPER').toUpperCase();
+  const newBroker = getVal('cfg-broker-provider') || 'IBKR_PAPER';
+  const oldBroker = String(LAST_LIVE_STATUS?.config?.broker_provider || 'IBKR_PAPER').toUpperCase();
   const oldEnv = oldBroker === 'IBKR_LIVE' ? 'LIVE_REAL' : 'PAPER';
   const targetEnv = newBroker === 'IBKR_LIVE' ? 'LIVE_REAL' : 'PAPER';
 

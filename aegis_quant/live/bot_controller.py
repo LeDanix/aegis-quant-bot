@@ -291,12 +291,14 @@ class LiveBotController:
     def _get_broker(self) -> BaseBrokerAdapter:
         """Instancia el adaptador de bróker configurado (Simulador Paper Local o Interactive Brokers)."""
         cfg = self.store.get_config()
-        provider = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
+        provider = str(cfg.get("broker_provider", "IBKR_PAPER")).upper()
         if provider == "IBKR_PAPER":
             return IBKRBrokerAdapter(self.store, self.latest_prices, mode="PAPER")
         if provider == "IBKR_LIVE":
             return IBKRBrokerAdapter(self.store, self.latest_prices, mode="LIVE_REAL")
-        return LocalPaperBrokerAdapter(self.store, self.latest_prices)
+        if provider == "LOCAL_PAPER":
+            return LocalPaperBrokerAdapter(self.store, self.latest_prices)
+        return IBKRBrokerAdapter(self.store, self.latest_prices, mode="PAPER")
 
     # -------------------------------------------------------------------------
     # CÁLCULO DE ASIGNACIÓN OBJETIVO (CARTERA TARGET DINÁMICA M1-M5 + CORE)

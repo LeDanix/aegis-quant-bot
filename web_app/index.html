@@ -548,142 +548,25 @@
     <!-- ===================================================================== -->
     <!-- VISTA 2: ETFS OPERATIVOS · SELECTOR Y GRÁFICAS DE PRECIOS             -->
     <!-- ===================================================================== -->
-    <section id="main-view-etfs" class="space-y-4 sm:space-y-6 hidden">
+    <!-- SECCIÓN ETFS (MONITOR INSTITUCIONAL, GRÁFICAS DE PRECIOS Y TÉCNICO)     -->
+    <!-- ===================================================================== -->
+    <section id="main-view-etfs" class="space-y-3 sm:space-y-4 hidden">
 
-      <!-- MONITOR DE RÉGIMEN MACROECONÓMICO VTS -->
-      <div class="panel p-4 sm:p-5 space-y-3">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Régimen Macroeconómico VTS</h3>
-            <span id="live-date-label" class="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">--</span>
-          </div>
-          <div id="live-regime-badge" class="px-2.5 py-0.5 rounded text-[11px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200 border border-brand-200 dark:border-brand-800 tabular-nums">CONTANGO</div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono tabular-nums">
-          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
-            <div class="flex items-center justify-between">
-              <span class="text-slate-500 dark:text-slate-400 text-[11px] font-sans font-medium">Ratio VIX / VIX3M</span>
-              <span id="live-vix-levels" class="text-[11px] text-slate-600 dark:text-slate-300 font-mono">VIX: -- · VIX3M: --</span>
-            </div>
-            <div class="mt-1">
-              <span id="live-vts-ratio-val" class="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">--</span>
-            </div>
-          </div>
-          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col justify-between">
-            <span class="text-slate-500 dark:text-slate-400 block text-[11px] font-sans font-medium">Estado del Escudo</span>
-            <span id="live-vts-shield-status" class="text-xs sm:text-sm font-semibold text-brand-700 dark:text-brand-300 mt-1 block font-sans">Escudo Normal (Bolsa Activa)</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- PANEL SELECTOR DE ETF A VISUALIZAR -->
-      <div class="panel p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <label for="etf-symbol-select" class="text-sm font-bold text-slate-900 dark:text-slate-100 block">
-              Seleccionar ETF a visualizar
-            </label>
-          </div>
-          <div class="w-full sm:w-96 shrink-0">
-            <select id="etf-symbol-select" onchange="selectEtfSymbol(this.value)" aria-label="Seleccionar ETF a visualizar"
-              class="w-full px-3 py-2.5 sm:py-2 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs sm:text-xs font-semibold text-slate-900 dark:text-slate-100">
-              <option value="SPY">SPY — S&amp;P 500 Index ETF (UCITS: SPYL / SXR8)</option>
-              <option value="QQQ">QQQ — Nasdaq-100 ETF (UCITS: EQQQ)</option>
-              <option value="GLD">GLD — Oro Físico Bullion ETF (UCITS: 4GLD / SGLD)</option>
-              <option value="TLT">TLT — Bonos Tesoro EE. UU. 20+ (UCITS: DTLA)</option>
-              <option value="USO">USO — Petróleo WTI Energy ETF (UCITS: CRUD)</option>
-              <option value="ZS">ZS — Soja Agrícola ETF (UCITS: SOYB)</option>
-              <option value="BTC">BTC — Bitcoin Spot / Physical ETP (UCITS: BTCE / 21BC)</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- ACCESO RÁPIDO A LOS 7 ETFS -->
-        <div id="etf-quick-cards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2 pt-1">
-          <button type="button" onclick="selectEtfSymbol('SPY')" class="p-2.5 rounded-md border border-brand-700 bg-brand-50/70 dark:bg-slate-800 dark:border-brand-500 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>SPY</span><span class="text-[10px] text-brand-700 dark:text-brand-300">SPYL</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">S&amp;P 500</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('QQQ')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>QQQ</span><span class="text-[10px] text-slate-400">EQQQ</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Nasdaq 100</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('GLD')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>GLD</span><span class="text-[10px] text-slate-400">4GLD</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Oro Físico</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('TLT')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>TLT</span><span class="text-[10px] text-slate-400">DTLA</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Bonos 20+</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('USO')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>USO</span><span class="text-[10px] text-slate-400">CRUD</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Petróleo WTI</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('ZS')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>ZS</span><span class="text-[10px] text-slate-400">SOYB</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Soja Agrícola</div>
-          </button>
-          <button type="button" onclick="selectEtfSymbol('BTC')" class="p-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-left transition">
-            <div class="flex items-center justify-between text-xs font-mono font-bold text-slate-900 dark:text-slate-100"><span>BTC</span><span class="text-[10px] text-amber-700 dark:text-amber-300">BTCE</span></div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">Bitcoin ETP</div>
-          </button>
-        </div>
-      </div>
-
-      <!-- MÉTRICAS DE COTIZACIÓN Y RÉGIMEN TÉCNICO DEL ETF SELECCIONADO -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="panel p-3.5 sm:p-4">
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Cotización Actual</div>
-          <div id="etf-kpi-price" class="text-lg sm:text-2xl font-bold font-mono kpi-num text-slate-900 dark:text-slate-100 mt-1">--</div>
-          <div id="etf-kpi-daychg" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums truncate">Cargando serie...</div>
-        </div>
-        <div class="panel p-3.5 sm:p-4">
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Rentabilidad 1 Año</div>
-          <div id="etf-kpi-ret1y" class="text-lg sm:text-2xl font-bold font-mono kpi-num text-brand-700 dark:text-brand-300 mt-1">--</div>
-          <div id="etf-kpi-retytd" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums truncate">YTD: -- · 3M: --</div>
-        </div>
-        <div class="panel p-3.5 sm:p-4">
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Rango 52 Semanas</div>
-          <div id="etf-kpi-52w" class="text-sm sm:text-lg font-bold font-mono kpi-num text-slate-900 dark:text-slate-100 mt-1.5">--</div>
-          <div id="etf-kpi-ret-total" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono tabular-nums truncate">5A: -- · Histórico: --</div>
-        </div>
-        <div class="panel p-3.5 sm:p-4">
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Régimen Técnico (SMA 200)</div>
-          <div class="mt-1.5">
-            <span id="etf-kpi-trend" class="inline-block px-2 py-0.5 rounded text-xs font-mono font-bold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">--</span>
-          </div>
-          <div id="etf-kpi-rsi2" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 font-mono tabular-nums truncate">RSI(2): -- · SMA200: --</div>
-        </div>
-      </div>
+      <!-- SELECTOR DE ETF A VISUALIZAR (CHIPS HORIZONTALES COMPACTOS) -->
+      <div id="etf-quick-cards" class="flex gap-2 overflow-x-auto pb-1 scrollbar-thin"></div>
 
       <!-- GRÁFICA INTERACTIVA DE PRECIOS, MEDIAS MÓVILES Y VOLUMEN -->
-      <div class="panel p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="min-w-0">
+      <div class="panel p-3.5 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
             <h2 id="etf-chart-title" class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
               SPY · S&amp;P 500 Index ETF
             </h2>
-            <p id="etf-chart-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-              Equivalente UCITS en Tradegate: SPYL / SXR8 · Serie histórica diaria ajustada
-            </p>
+            <span id="etf-chart-range-ret" class="text-xs sm:text-sm font-bold font-mono tabular-nums text-brand-700 dark:text-brand-300">--</span>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <!-- Selector Velas OHLC vs Línea (Por defecto: Velas OHLC) -->
-            <div class="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px]">
-              <button id="etf-type-candle" type="button" onclick="setEtfChartType('candle')"
-                class="px-2.5 py-1 rounded font-semibold bg-brand-700 text-white transition">
-                Velas OHLC
-              </button>
-              <button id="etf-type-line" type="button" onclick="setEtfChartType('line')"
-                class="px-2.5 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
-                Línea
-              </button>
-            </div>
-
-            <!-- Selector de Horizonte Temporal (1M a Todo con ventana rodante) -->
+          <div class="flex items-center gap-2 shrink-0 ml-auto">
+            <!-- Selector de Horizonte Temporal (1M a Todo) -->
             <div class="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800 text-[11px] font-mono">
               <button id="etf-range-1M" type="button" onclick="setEtfRange('1M')" class="px-2 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">1M</button>
               <button id="etf-range-3M" type="button" onclick="setEtfRange('3M')" class="px-2 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">3M</button>
@@ -692,44 +575,73 @@
               <button id="etf-range-5Y" type="button" onclick="setEtfRange('5Y')" class="px-2 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">5A</button>
               <button id="etf-range-ALL" type="button" onclick="setEtfRange('ALL')" class="px-2 py-1 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">Todo</button>
             </div>
-          </div>
-        </div>
 
-        <!-- Leyenda técnica limpia y estado de refresco horario -->
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-brand-700 dark:bg-brand-400 inline-block"></span> Precio ETF</span>
-          <span class="inline-flex items-center gap-1.5"><span style="width: 14px; height: 0; border-top: 2px dashed #d97706; display: inline-block; vertical-align: middle;"></span> Media SMA(50)</span>
-          <span class="inline-flex items-center gap-1.5"><span style="width: 14px; height: 0; border-top: 2px dashed #64748b; display: inline-block; vertical-align: middle;"></span> Directriz Institucional SMA(200)</span>
-          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-300 dark:bg-slate-700 inline-block"></span> Volumen</span>
+            <!-- Selector Velas vs Línea mediante 2 iconos SVG concisos -->
+            <div class="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800">
+              <button id="etf-type-candle" type="button" onclick="setEtfChartType('candle')" title="Velas OHLC"
+                class="p-1.5 rounded font-semibold bg-brand-700 text-white transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v3m0 12v3m-3-15h6v12H6zm11 3v2m0 6v2m-2-8h4v6h-4z"/>
+                </svg>
+              </button>
+              <button id="etf-type-line" type="button" onclick="setEtfChartType('line')" title="Línea"
+                class="p-1.5 rounded font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8"/>
+                </svg>
+              </button>
+            </div>
 
-          <div class="ml-auto flex items-center gap-2">
-            <span id="etf-hourly-badge" class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1.5">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span id="etf-last-update-text">Actualizado: -- (Auto 1h)</span>
-            </span>
-            <button type="button" onclick="refreshEtfDataNow()" title="Actualizar datos horarios ahora" class="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <!-- Botón de Actualizar Datos recuadrado y con animación antihoraria -->
+            <button id="etf-refresh-btn" type="button" onclick="refreshEtfDataNow()" title="Actualizar datos"
+              class="p-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              <svg id="etf-refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
             </button>
-            <span id="etf-loading-indicator" class="hidden font-mono text-brand-700 dark:text-brand-300 text-xs">Actualizando...</span>
           </div>
         </div>
 
         <div id="etf-price-chart" class="w-full h-[350px] sm:h-[430px] md:h-[490px]"></div>
 
-        <!-- FICHA DE EJECUCIÓN UCITS Y MOTORES ASIGNADOS -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+        <!-- CUADRADOS DE DETALLE: INSTRUMENTO, RÉGIMEN TÉCNICO, RÉGIMEN MACRO VTS Y MOTORES -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <!-- Instrumento UCITS -->
           <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Ejecución Europea (Opción A · Tradegate)</div>
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Instrumento UCITS (EUR)</div>
             <div id="etf-meta-ucits" class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-1">SPYL / SXR8 · EUR</div>
             <div id="etf-meta-isin" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">ISIN: IE000XZSV718 · TER: 0,03%</div>
           </div>
+
+          <!-- Régimen Técnico -->
           <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Niveles Técnicos Clave</div>
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Régimen Técnico (SMA 200)</span>
+              <span id="etf-kpi-trend" class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">--</span>
+            </div>
             <div id="etf-meta-smas" class="font-mono font-semibold text-slate-800 dark:text-slate-100 mt-1">SMA(50): -- · SMA(200): --</div>
             <div id="etf-meta-dist" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">Distancia a SMA(200): --</div>
+            <div id="etf-kpi-rsi2" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">RSI(2): --</div>
           </div>
+
+          <!-- Régimen Macroeconómico VTS derivado y actualizado en vivo -->
           <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Motores Aegis-Quant Asignados</div>
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Régimen Macro (VTS)</span>
+              <span id="live-regime-badge" class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200 border border-brand-200 dark:border-brand-800 tabular-nums">CONTANGO</span>
+            </div>
+            <div class="flex items-baseline gap-2 mt-1">
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 font-sans">Ratio:</span>
+              <span id="live-vts-ratio-val" class="font-mono font-bold text-sm text-slate-900 dark:text-slate-100">--</span>
+            </div>
+            <div id="live-vix-levels" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">VIX: -- · VIX3M: --</div>
+            <span id="live-date-label" class="hidden">--</span>
+            <span id="live-vts-shield-status" class="hidden"></span>
+          </div>
+
+          <!-- Motores Asignados -->
+          <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Motores Aegis-Quant</div>
             <div id="etf-meta-engines" class="font-semibold text-slate-800 dark:text-slate-100 mt-1">Core Modo 3 · M1 · M2 · M3 · M5 · M6</div>
             <div id="etf-meta-class" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Renta Variable EE. UU.</div>
           </div>
@@ -1953,7 +1865,6 @@
           <div>
             <label for="cfg-broker-provider" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">Bróker Activo</label>
             <select id="cfg-broker-provider" onchange="syncBrokerConfigPanels()" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-2 text-slate-900 dark:text-slate-100 font-medium">
-              <option value="LOCAL_PAPER">Simulador Paper Local (Sin riesgo · $10,000)</option>
               <option value="IBKR_PAPER">Interactive Brokers Paper · IB Gateway (:4002 · UCITS EUR)</option>
               <option value="IBKR_LIVE">Interactive Brokers Real · IB Gateway (:4001 · UCITS EUR)</option>
             </select>

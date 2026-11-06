@@ -328,6 +328,9 @@ class AegisRequestHandler(SimpleHTTPRequestHandler):
 
             # Determinar nuevo entorno solicitado
             req_provider = str(body.get("broker_provider") or "").upper()
+            if req_provider in ("LOCAL_PAPER", "ALPACA_PAPER", "ALPACA_LIVE"):
+                req_provider = "IBKR_PAPER"
+                body["broker_provider"] = "IBKR_PAPER"
             if req_provider:
                 target_env = "LIVE_REAL" if req_provider == "IBKR_LIVE" else "PAPER"
             elif "environment" in body:

@@ -267,7 +267,7 @@ class BotConfigStore:
                 if k.startswith("alpaca_"):
                     cfg.pop(k, None)
             if str(cfg.get("broker_provider", "")).upper() in ("ALPACA_PAPER", "ALPACA_LIVE"):
-                cfg["broker_provider"] = "LOCAL_PAPER"
+                cfg["broker_provider"] = "IBKR_PAPER"
             for k, v in defaults.items():
                 if k not in cfg:
                     cfg[k] = v
@@ -309,9 +309,9 @@ class BotConfigStore:
                 if k.startswith("alpaca_"):
                     cfg.pop(k, None)
             if str(cfg.get("broker_provider", "")).upper() in ("ALPACA_PAPER", "ALPACA_LIVE"):
-                cfg["broker_provider"] = "LOCAL_PAPER"
+                cfg["broker_provider"] = "IBKR_PAPER"
             if "broker_provider" in updates and "environment" not in updates:
-                prov = str(cfg.get("broker_provider", "LOCAL_PAPER")).upper()
+                prov = str(cfg.get("broker_provider", "IBKR_PAPER")).upper()
                 cfg["environment"] = "LIVE_REAL" if prov == "IBKR_LIVE" else "PAPER"
             cfg["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             atomic_write_json(self.config_path, cfg)
