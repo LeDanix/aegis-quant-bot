@@ -1,0 +1,59 @@
+# Changelog — Aegis-Quant
+
+Todos los cambios notables en este proyecto serán documentados en este archivo.
+El formato sigue las directrices de [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
+
+---
+
+## [0.9.0] — 2026-11-07
+
+### 🌟 Hito Mayor: Simulación Institucional Completa y Auditoría Desatendida con IA
+
+Esta versión marca la transición formal a **Beta Institucional v0.9.0**, completando la arquitectura integral del bot cuantitativo con conexión real a Interactive Brokers (Paper Trading), supervisión diaria por IA en Signal Messenger y una interfaz web responsive de alta fidelidad.
+
+### ✨ Añadido
+* **Auditoría Diaria Inteligente Post-Cierre (`scripts/audit_ai_daily.py`):**
+  - Ejecución desatendida automática a las **21:56 CET** (1 minuto tras el ciclo de mercado de las 21:55).
+  - Consulta en tiempo real de telemetría, `journalctl`, libro de órdenes y custodia en IBKR.
+  - Razonamiento profundo con el modelo de IA de Antigravity (`agy -p`) para emitir veredictos estructurados (🟢 PASS, 🟡 WARN, 🔴 FAIL).
+  - Envío automático e instantáneo de veredictos y soluciones paso a paso a Signal Messenger.
+  - Tarea en Crontab con comprobación automática de huso horario peninsular (`Europe/Madrid`), inmune a cambios de hora invierno/verano (CET/CEST).
+* **Instalador de Despliegue en 1 Comando (`deploy/install_ubuntu.sh`):**
+  - Despliegue automatizado en servidores Ubuntu (Docker, Python `.venv`, IB Gateway, Systemd 24/7 y Crontab).
+* **Guía Completa de Migración (`docs/MIGRATION_AND_SERVER_DEPLOY.md`):**
+  - Arquitectura del servidor, checklist de credenciales y procedimientos de recuperación ante desastres.
+* **Módulo Fiscal Automático AEAT (IRPF / Ganancias Patrimoniales):**
+  - Motor FIFO estricto con detección de la Regla de los 2 meses (pérdidas diferidas), conversión oficial de tipos de cambio del BCE y exportación para Modelo 720 / Declaración de la Renta.
+* **Infraestructura de GitHub y Reglas de Desarrollo:**
+  - Pipeline de CI/CD en GitHub Actions (`.github/workflows/ci.yml`) con ejecución de tests unitarios, linter `ruff` y escaneo de secretos.
+  - Plantilla de Pull Request (`.github/PULL_REQUEST_TEMPLATE.md`) con lista de verificación de riesgo cuantitativo.
+  - Plantillas de incidencias (`bug_report.yml`, `feature_request.yml`, `quant_hypothesis.yml`).
+  - Configuración de dependencias automáticas (`.github/dependabot.yml`).
+
+### 🛡️ Seguridad y Resiliencia
+* **Enrutamiento Inteligente SMART en IBKR:**
+  - Migración del enrutamiento directo (Gettex) a `SMART routing` en órdenes UCITS fuera de horario regular para erradicar el Error 10311 ("Precautionary Settings").
+* **Conciliación Estricta de Custodia y Época (`env_epoch_date`):**
+  - Purgado automático de señales tácticas huérfanas o previas al arranque del entorno activo.
+  - Registro inmediato de órdenes rechazadas/canceladas y resguardo del 100% del capital en liquidez ante fallos de pasarela.
+  - Despacho de alertas urgentes a Signal ante órdenes rechazadas por el bróker.
+
+### 🎨 Mejoras de Interfaz Web (PC y Móvil)
+* **Panel de Inicio Unificado:**
+  - Botones *"Actualizar Datos"* y *"Pausar Bot"* con ancho fijo compacto idéntico a la vista móvil (`max-w-[340px]`), colocados uno al lado del otro con altura ergonómica de 42 px igualada al *Control de Emergencia*.
+  - Indicadores de estado del bot, modo de ejecución y sincronización alineados institucionalmente.
+* **Motores Tácticos:**
+  - Visualización exclusiva de operaciones reales aceptadas y abiertas en cartera.
+  - Retirada de la etiqueta de fecha global en la cabecera para evitar confusión con posiciones de fechas mixtas.
+  - Expansión a ancho completo (`w-full`) en pantallas de escritorio.
+* **Selector de ETFs:**
+  - Eliminación de textos largos descriptivos, dejando únicamente chips limpios `[TICKER UCITS]` tanto en PC como en móvil.
+* **Pestaña de Análisis:**
+  - Filtros compactos por motor (`Top35`, icono de ojo tachado para ocultar marcadores, `M1` a `M6`).
+  - Selectores de escala `Lin` y `Log` acompañados de iconos vectoriales representativos.
+* **Configuración:**
+  - Supresión de avisos duplicados en botones de prueba de conexión y verificación de contratos UCITS.
+
+### 🧪 Calidad de Código
+* Batería completa de **106 tests unitarios pasando al 100%**.
+* Conformidad total con `ruff` y estándares de código limpio Python 3.11/3.12.

@@ -1,0 +1,24 @@
+name: 🧠 Hipótesis Cuantitativa / Investigación de Motor
+description: Proponer un nuevo motor táctico, ajuste de parámetros o filtro de régimen
+title: "[QUANT]: "
+labels: ["quant", "research"]
+body:
+  - type: textarea
+    id: thesis
+    attributes:
+      label: Tesis Económica / Fundamento de Mercado
+      placeholder: ¿Cuál es la ineficiencia de mercado, prima de riesgo o comportamiento que explota este modelo?
+    validations:
+      required: true
+  - type: textarea
+    id: formula
+    attributes:
+      label: Reglas de Entrada, Salida y Stop Loss
+      placeholder: Describe las condiciones matemáticas exactas (ej. RSI(2) < 5 + Close < BollingerInf).
+    validations:
+      required: true
+  - type: textarea
+    id: backtest
+    attributes:
+      label: Métricas Esperadas o Resultados de Backtest
+      placeholder: CAGR, Máximo Drawdown, Ratio de Sharpe, Porcentaje de acierto.

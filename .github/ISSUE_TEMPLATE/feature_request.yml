@@ -1,0 +1,30 @@
+name: 🚀 Solicitud de Mejora o Nueva Funcionalidad
+description: Proponer una nueva característica, selector, panel o integración
+title: "[FEAT]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema o Necesidad Actual
+      placeholder: ¿Qué limitación o necesidad busca resolver esta propuesta?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solución Propuesta
+      placeholder: Describe cómo debería funcionar la nueva característica.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Alcance Visual
+      options:
+        - Solo Escritorio (PC)
+        - Solo Móvil
+        - Ambos (Móvil y Escritorio)
+        - Backend / Sin impacto visual
+    validations:
+      required: true

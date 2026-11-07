@@ -1,0 +1,35 @@
+name: 🐛 Reporte de Fallo o Anomalía
+description: Informar de un error en el bot, pasarela IBKR, cálculos o interfaz web
+title: "[BUG]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por registrar esta anomalía. Proporciona toda la telemetría disponible para reproducir y corregir el problema.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Componente Afectado
+      options:
+        - Pasarela IBKR (Conexión / Órdenes / Rechazos)
+        - Motores Tácticos Cuantitativos (M1–M6 / VTS)
+        - Interfaz Web (Panel de Inicio / ETFs / Gráficos)
+        - Auditoría IA Post-Cierre (Signal / Crontab)
+        - Módulo Fiscal AEAT
+        - Despliegue e Infraestructura (Docker / Systemd)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción de la Anomalía
+      placeholder: Describe qué ocurrió exactamente y qué esperabas que sucediera.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs Relevantes (Journalctl / API / Signal)
+      placeholder: Pega aquí los registros relevantes de `sudo journalctl -u aegis-quant -n 50` o del bróker.
+      render: shell
