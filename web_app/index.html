@@ -230,15 +230,15 @@
           </div>
         </div>
 
-        <!-- MANDOS OPERATIVOS PRINCIPALES A TODO EL ANCHO (UNO AL LADO DEL OTRO, MÁS ALTOS) -->
-        <div class="grid grid-cols-2 gap-2.5 sm:gap-3 w-full pt-1">
-          <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+        <!-- MANDOS OPERATIVOS PRINCIPALES (ANCHO FIJO MANTENIDO DE VISTA ESTRECHA, MÁS ALTOS) -->
+        <div class="grid grid-cols-2 gap-2.5 sm:gap-3 w-full max-w-[340px] pt-1">
+          <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-10 sm:h-11 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
             <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
             <span>Actualizar Datos</span>
           </button>
-          <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer">
+          <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="touch-target h-10 sm:h-11 px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer">
             Pausar Bot
           </button>
         </div>

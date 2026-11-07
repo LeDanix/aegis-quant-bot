@@ -3556,7 +3556,7 @@ function renderTacticalEnginesCard(data, cfg) {
 
   if (tac) {
     if (asofBadge) {
-      asofBadge.textContent = tac.data_as_of ? `Datos ${tac.data_as_of} · ${closeTxt}` : closeTxt;
+      asofBadge.textContent = closeTxt;
     }
 
     if (regimePill) {
@@ -3583,121 +3583,60 @@ function renderTacticalEnginesCard(data, cfg) {
     }
   }
 
-  const openTrades = Array.isArray(tac?.open_trades) ? tac.open_trades : [];
-  const signalsToday = Array.isArray(tac?.signals_today) ? tac.signals_today : [];
-  const unadoptedTrades = Array.isArray(tac?.unadopted_trades) ? tac.unadopted_trades : [];
+  // Únicamente se muestran operaciones tácticas que fueron calculadas, aceptadas y siguen abiertas en cartera
+  const openTrades = (Array.isArray(tac?.open_trades) ? tac.open_trades : []).filter((t) => !t.unadopted);
 
-  if (openTrades.length === 0 && signalsToday.length === 0) {
-    const epochNote = unadoptedTrades.length > 0
-      ? `<div class="text-[11px] text-slate-400 dark:text-slate-500 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-1.5">
-           <span>ℹ️</span>
-           <span>${unadoptedTrades.length} ${unadoptedTrades.length === 1 ? 'señal teórica previa archivada' : 'señales teóricas previas archivadas'} por inicio de época. El bot evaluará el mercado con datos frescos hoy a las 21:55 CET.</span>
-         </div>`
-      : '';
+  if (openTrades.length === 0) {
     bodyEl.innerHTML = `
       <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
         <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
           <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
           <span class="font-medium">Sin operaciones tácticas abiertas en este entorno · Capital al 100% en liquidez</span>
         </div>
-        ${epochNote}
       </div>
     `;
     return;
   }
 
   let sectionsHtml = '<div class="w-full space-y-3.5">';
-
-  if (openTrades.length > 0) {
-    sectionsHtml += `
-      <div class="space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-          <span>Señales Tácticas en Curso</span>
-          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'señal' : 'señales'}</span>
-        </div>
-        <div class="space-y-1.5">
-          ${openTrades
-            .map((t, idx) => {
-              const meta = getEngineMeta(t.engine_id);
-              const isUnadopted = !!t.unadopted;
-              const ret = Number(t.unrealized_ret_pct || 0);
-              const retCls = ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400';
-              const isShort = t.direction === 'SHORT';
-              const dirCls = isShort
-                ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
-                : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200 border border-brand-200 dark:border-brand-800';
-              return `
-                <div onclick="openTacticalDetailModal('trade', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
-                    <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
-                    ${isUnadopted ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shrink-0">No adoptada</span>' : ''}
-                  </div>
-                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 text-[11px]">${Number(t.weight_pct || 0).toFixed(0)}%</span>
-                    ${isUnadopted
-                      ? `<span class="font-bold text-slate-400 dark:text-slate-500">${fmtPct(ret)} (Teórico)</span>`
-                      : `<span class="font-bold ${retCls}">${fmtPct(ret)}</span>`
-                    }
-                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
-                      <span>Detalle</span>
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    </span>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
+  sectionsHtml += `
+    <div class="space-y-2">
+      <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
+        <span>Señales Tácticas en Curso</span>
+        <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${openTrades.length} ${openTrades.length === 1 ? 'operación activa' : 'operaciones activas'}</span>
       </div>
-    `;
-  }
-
-  if (signalsToday.length > 0) {
-    const headerTitle = 'Señales Disparadas';
-    const divider = openTrades.length > 0 ? '<div class="border-t border-slate-200 dark:border-slate-700 my-2.5"></div>' : '';
-
-    sectionsHtml += `
-      ${divider}
-      <div class="space-y-2">
-        <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">
-          <span>${headerTitle}</span>
-          <span class="font-mono text-[10px] font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950 px-2 py-0.5 rounded border border-brand-200 dark:border-brand-800">${signalsToday.length} ${signalsToday.length === 1 ? 'señal' : 'señales'}</span>
-        </div>
-        <div class="space-y-1.5">
-          ${signalsToday
-            .map((s, idx) => {
-              const meta = getEngineMeta(s.engine_id);
-              const confTxt = s.meta_confidence !== undefined && s.meta_confidence !== null
-                ? `Convicción ${Number(s.meta_confidence).toFixed(2)}x`
-                : '';
-              const isShort = s.direction === 'SHORT';
-              const dirCls = isShort
-                ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
-                : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200 border border-brand-200 dark:border-brand-800';
-              return `
-                <div onclick="openTacticalDetailModal('signal', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
-                    <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(s.direction || 'LONG')}</span>
-                    <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(s.symbol)}</span>
-                  </div>
-                  <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
-                    ${confTxt ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">${confTxt}</span>` : ''}
-                    <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
-                      <span>Detalle</span>
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                    </span>
-                  </div>
+      <div class="space-y-1.5">
+        ${openTrades
+          .map((t, idx) => {
+            const meta = getEngineMeta(t.engine_id);
+            const ret = Number(t.unrealized_ret_pct || 0);
+            const retCls = ret >= 0 ? 'text-brand-700 dark:text-brand-300' : 'text-red-700 dark:text-red-400';
+            const isShort = t.direction === 'SHORT';
+            const dirCls = isShort
+              ? 'bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-900'
+              : 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200 border border-brand-200 dark:border-brand-800';
+            return `
+              <div onclick="openTacticalDetailModal('trade', ${idx})" role="button" tabindex="0" class="cursor-pointer p-2.5 sm:p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800/90 dark:hover:bg-slate-700/60 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border shrink-0 ${meta.pillCls}">${escHtml(meta.badge)}</span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold shrink-0 ${dirCls}">${escHtml(t.direction || 'LONG')}</span>
+                  <span class="font-mono font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100">${escHtml(t.symbol)}</span>
                 </div>
-              `;
-            })
-            .join('')}
-        </div>
+                <div class="flex items-center gap-2 sm:gap-3 font-mono tabular-nums text-xs shrink-0">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 font-bold text-slate-700 dark:text-slate-300 text-[11px]">${Number(t.weight_pct || 0).toFixed(0)}%</span>
+                  <span class="font-bold ${retCls}">${fmtPct(ret)}</span>
+                  <span class="text-[11px] font-sans font-medium text-brand-700 dark:text-brand-300 flex items-center gap-0.5 ml-0.5">
+                    <span>Detalle</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                  </span>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
       </div>
-    `;
-  }
+    </div>
+  `;
 
   sectionsHtml += '</div>';
   bodyEl.innerHTML = sectionsHtml;
