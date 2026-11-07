@@ -194,34 +194,33 @@
 
       <!-- [INICIO] BARRA DE ESTADO, TELEMETRÍA Y MANDOS OPERATIVOS -->
       <div data-mobile-group="inicio" class="panel p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          <div class="space-y-2.5 min-w-0 flex-1">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
 
-            <!-- FILA 1: ESTADO DEL BOT Y CONEXIÓN (TEXTO LIMPIO SIN CUADROS) -->
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <div id="pt-bot-status-badge" class="flex items-center gap-1.5 text-xs font-mono">
+          <!-- BLOQUE DE INFORMACIÓN OPERATIVA (ESTADO, CONEXIÓN, MODO, SINCRONIZACIÓN Y RELOJES) -->
+          <div class="space-y-2.5 min-w-0">
+            <!-- FILA 1: ESTADO DEL BOT, CONEXIÓN Y MODO (EN LÍNEA INSTITUCIONAL) -->
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+              <div id="pt-bot-status-badge" class="flex items-center gap-1.5 font-mono shrink-0">
                 <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
                 <span class="font-semibold text-slate-800 dark:text-slate-100">Bot Activo</span>
               </div>
+              <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
               <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
                 <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
                 <span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">Conectado a Paper Trading IBKR (DUR328064)</span>
               </div>
+              <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+              <div id="pt-mode-text" class="text-xs font-semibold text-brand-700 dark:text-brand-300 shrink-0">
+                Modo Automático
+              </div>
             </div>
 
-            <!-- FILA 2: SINCRONIZACIÓN + MODO DEBAJO Y CUADROS WALL ST / CENTINELA -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5 text-xs">
-              <div class="flex flex-col gap-0.5 min-w-0">
-                <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span>
-                </div>
-                <div id="pt-mode-text" class="text-xs font-semibold text-brand-700 dark:text-brand-300">
-                  Modo Automático
-                </div>
+            <!-- FILA 2: SINCRONIZACIÓN + CUADROS WALL ST Y CENTINELA (ORDENADOS Y ALINEADOS) -->
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+              <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span>
               </div>
-
-              <!-- CUADROS DE ESTADO: WALL ST Y CENTINELA (MISMA LOCALIZACIÓN, CÓDIGO GRIS/VERDE) -->
-              <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 font-mono text-[10px] sm:text-[11px] shrink-0">
+              <div class="flex items-center gap-2 font-mono text-[10px] sm:text-[11px] shrink-0">
                 <div id="pt-dst-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Estado de la sesión de Wall Street">
                   ○ Wall St Cerrado
                 </div>
@@ -230,11 +229,10 @@
                 </div>
               </div>
             </div>
-
           </div>
 
-          <!-- MANDOS OPERATIVOS PRINCIPALES (ACTUALIZAR EN VERDE · PAUSAR EN GRIS) -->
-          <div class="grid grid-cols-2 lg:flex lg:flex-col lg:items-stretch gap-2 shrink-0 pt-1 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
+          <!-- MANDOS OPERATIVOS PRINCIPALES (EN HORIZONTAL EN PC, 2 COLS EN MÓVIL) -->
+          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
             <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center shadow-xs">
               Actualizar Datos
             </button>
@@ -753,8 +751,14 @@
                 </div>
 
                 <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-md border border-slate-200 dark:border-slate-700">
-                  <button id="scale-linear" onclick="setChartScale('value')" class="px-2.5 py-1.5 sm:py-1 rounded text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100">Lineal</button>
-                  <button id="scale-log" onclick="setChartScale('log')" class="px-2.5 py-1.5 sm:py-1 rounded text-xs font-medium text-slate-600 dark:text-slate-400">Log</button>
+                  <button id="scale-linear" onclick="setChartScale('value')" title="Escala Lineal" class="px-2 py-1 rounded text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 transition flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M3 21l18-18"/></svg>
+                    <span>Lin</span>
+                  </button>
+                  <button id="scale-log" onclick="setChartScale('log')" title="Escala Logarítmica" class="px-2 py-1 rounded text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M3 21c4-12 10-17 18-18"/></svg>
+                    <span>Log</span>
+                  </button>
                 </div>
               </div>
             </div>

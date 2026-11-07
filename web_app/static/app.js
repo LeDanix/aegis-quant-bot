@@ -627,11 +627,10 @@ function renderEtfQuickCards() {
     const name = item.display_name || item.name || '';
 
     return `
-      <button type="button" onclick="selectEtfSymbol('${escHtml(item.symbol)}')"
-        class="shrink-0 px-3 py-1.5 rounded-lg border ${cardCls} text-left transition flex items-center gap-2">
+      <button type="button" onclick="selectEtfSymbol('${escHtml(item.symbol)}')" title="${escHtml(name)}"
+        class="shrink-0 px-3 py-1.5 rounded-lg border ${cardCls} text-left transition flex items-center gap-1.5">
         <span class="text-xs font-bold font-mono text-slate-900 dark:text-slate-100">${escHtml(item.symbol)}</span>
-        <span class="text-[10px] font-semibold px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">${escHtml(ucitsShort)}</span>
-        <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:inline">${escHtml(name)}</span>
+        <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">${escHtml(ucitsShort)}</span>
       </button>
     `;
   }).join('');
@@ -1330,15 +1329,17 @@ function initMotorFilterButtons() {
   const modeData = APP_DATA.modes[ACTIVE_MODE_ID];
   const breakdown = modeData.engine_breakdown || {};
 
+  const eyeSlashSvg = `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>`;
+
   const filters = [
-    { id: 'TOP_IMPACT', label: 'Top 35 Mayor Impacto' },
-    { id: 'NONE', label: 'Ocultar Marcadores' },
-    { id: 'M1_PULLBACK', label: `M1 Pullback (${breakdown.M1_PULLBACK?.trades || 0})` },
-    { id: 'M2_VIX_DIV', label: `M2 VIX (${breakdown.M2_VIX_DIV?.trades || 0})` },
-    { id: 'M3_BEAR_SHORT', label: `M3 Corto (${breakdown.M3_BEAR_SHORT?.trades || 0})` },
-    { id: 'M4_CTA_TREND', label: `M4 CTA (${breakdown.M4_CTA_TREND?.trades || 0})` },
-    { id: 'M5_VOL_CRUSH', label: `M5 Vol-Crush (${breakdown.M5_VOL_CRUSH?.trades || 0})` },
-    { id: 'M6_TOTM', label: `M6 Fin de Mes (${breakdown.M6_TOTM?.trades || 0})` },
+    { id: 'TOP_IMPACT', label: 'Top35', title: 'Top 35 mayor impacto' },
+    { id: 'NONE', label: eyeSlashSvg, isHtml: true, title: 'Ocultar marcadores' },
+    { id: 'M1_PULLBACK', label: 'M1', title: `M1 Pullback (${breakdown.M1_PULLBACK?.trades || 0} trades)` },
+    { id: 'M2_VIX_DIV', label: 'M2', title: `M2 VIX (${breakdown.M2_VIX_DIV?.trades || 0} trades)` },
+    { id: 'M3_BEAR_SHORT', label: 'M3', title: `M3 Corto (${breakdown.M3_BEAR_SHORT?.trades || 0} trades)` },
+    { id: 'M4_CTA_TREND', label: 'M4', title: `M4 CTA (${breakdown.M4_CTA_TREND?.trades || 0} trades)` },
+    { id: 'M5_VOL_CRUSH', label: 'M5', title: `M5 Vol-Crush (${breakdown.M5_VOL_CRUSH?.trades || 0} trades)` },
+    { id: 'M6_TOTM', label: 'M6', title: `M6 Fin de Mes (${breakdown.M6_TOTM?.trades || 0} trades)` },
   ];
 
   container.innerHTML = filters
@@ -1348,7 +1349,7 @@ function initMotorFilterButtons() {
         ? 'bg-brand-700 text-white border-brand-700'
         : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700';
       return `
-        <button onclick="setMotorFilter('${f.id}')" class="shrink-0 whitespace-nowrap px-2.5 py-1.5 sm:py-1 rounded-md text-xs font-semibold border transition ${cls}">
+        <button onclick="setMotorFilter('${f.id}')" title="${escHtml(f.title || '')}" aria-label="${escHtml(f.title || f.label)}" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition flex items-center justify-center min-w-[28px] ${cls}">
           ${f.label}
         </button>
       `;
@@ -2536,8 +2537,8 @@ function setChartScale(scaleType) {
   CHART_SCALE = scaleType;
   const btnLin = document.getElementById('scale-linear');
   const btnLog = document.getElementById('scale-log');
-  const activeCls = 'px-2.5 py-1.5 sm:py-1 rounded text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100';
-  const idleCls = 'px-2.5 py-1.5 sm:py-1 rounded text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+  const activeCls = 'px-2 py-1 rounded text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-slate-100 transition flex items-center gap-1';
+  const idleCls = 'px-2 py-1 rounded text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1';
 
   if (btnLin && btnLog) {
     btnLin.className = scaleType === 'value' ? activeCls : idleCls;
@@ -3605,7 +3606,7 @@ function renderTacticalEnginesCard(data, cfg) {
     return;
   }
 
-  let sectionsHtml = '<div class="max-w-3xl space-y-3.5">';
+  let sectionsHtml = '<div class="w-full space-y-3.5">';
 
   if (openTrades.length > 0) {
     sectionsHtml += `
@@ -4359,11 +4360,11 @@ async function triggerLiveAction(actionName, simulateMotor = null, confirmed = f
       renderLiveControlCenter(data.status, false);
     }
     if (data.result && data.result.message) {
-      const isAlertTest = actionName.includes('TEST_');
-      showConfigFeedback(data.result.message, isAlertTest);
-
       if (actionName === 'TEST_IBKR_CONTRACTS' || actionName === 'TEST_IBKR_CONNECTION') {
         showIbkrActionFeedback(data.result.message, !!data.result.ok);
+      } else {
+        const isAlertTest = actionName.includes('TEST_');
+        showConfigFeedback(data.result.message, isAlertTest);
       }
     }
     if (ACTIVE_PERF_SUBTAB === 'tax') {

@@ -175,6 +175,17 @@ class LiveBotController:
         self.tactical_status_cache["open_trades"] = reconciled_open
         self.tactical_status_cache["unadopted_trades"] = unadopted
 
+        # Purgar señales teóricas de fechas anteriores a la época actual del entorno
+        cfg = self.store.get_config()
+        env_epoch = str(cfg.get("env_epoch_date", "") or "").strip()
+        raw_signals = self.tactical_status_cache.get("signals_today", [])
+        if raw_signals and env_epoch:
+            self.tactical_status_cache["signals_today"] = [
+                s
+                for s in raw_signals
+                if not (str(s.get("date", "") or "").strip() and str(s.get("date", "") or "").strip() < env_epoch)
+            ]
+
     # -------------------------------------------------------------------------
     # GESTIÓN HORARIA Y CALENDARIO NYSE (DELEGADO A nyse_calendar.py)
     # -------------------------------------------------------------------------
@@ -584,6 +595,18 @@ class LiveBotController:
         # Las señales teóricas previas no adoptadas se archivan en unadopted_trades para no distorsionar la visualización.
         live_res["tactical"]["unadopted_trades"] = [ot for ot in open_trades if ot.get("unadopted")]
         live_res["tactical"]["open_trades"] = [ot for ot in open_trades if not ot.get("unadopted")]
+
+        # Purgar de signals_today señales anteriores a env_epoch o símbolos no adoptados
+        raw_sig = live_res["tactical"].get("signals_today", [])
+        if raw_sig:
+            live_res["tactical"]["signals_today"] = [
+                s
+                for s in raw_sig
+                if not (
+                    (env_epoch and str(s.get("date", "") or "").strip() < env_epoch)
+                    or str(s.get("symbol", "")).upper() in unadopted_symbols
+                )
+            ]
 
         self.live_scan_cache = live_res["live_scan"]
         self.tactical_status_cache = live_res["tactical"]
