@@ -5,6 +5,34 @@ El formato sigue las directrices de [Keep a Changelog](https://keepachangelog.co
 
 ---
 
+## [0.9.1] — 2026-11-08
+
+### 🧹 Reorganización Estructural y Limpieza de Raíz
+* **Reubicación de Scripts de Utilidad:**
+  - Trasladados a `scripts/`: [`scripts/main_backtest.py`](scripts/main_backtest.py), [`scripts/daily_scanner.py`](scripts/daily_scanner.py) y [`scripts/build_dashboard.py`](scripts/build_dashboard.py).
+  - Inyección de resolución de rutas canónicas (`BASE_DIR`) y `sys.path.insert(0, BASE_DIR)` en todos los scripts para ejecución portable desde cualquier directorio de trabajo.
+  - Actualización de exclusiones de análisis estático en `pyproject.toml` y `sonar-project.properties` para abarcar `scripts/**`.
+* **Centralización de Documentación:**
+  - Reubicado `ROADMAP.md` a [`docs/ROADMAP.md`](docs/ROADMAP.md) con enlaces cruzados desde `README.md`.
+* **Despliegue y Windows:**
+  - Archivado de plantilla systemd en [`deploy/systemd/aegis-quant.service`](deploy/systemd/aegis-quant.service).
+  - Preservado el lanzador rápido para Windows [`iniciar_web.bat`](iniciar_web.bat) en la raíz con ruta relativa portable a `web_app/server.py`.
+* **Eliminación de Artefactos Obsoletos:**
+  - Eliminado `dashboard.html` estático (1.5 MB) del árbol Git y añadido a `.gitignore` para prevenir bloat del repositorio.
+
+### 📦 Unificación Canónica de Dependencias (PEP 621)
+* **Retirada de `requirements.txt`:**
+  - Todas las dependencias principales (`requests`, `urllib3`, `ib-async`) y de desarrollo (`pytest`, `ruff`) están unificadas exclusivamente en `pyproject.toml`.
+  - Declarado grupo `[project.optional-dependencies] dev` para instalación estándar con `pip install -e ".[dev]"`.
+  - Actualizado el script de aprovisionamiento en servidor `deploy/install_ubuntu.sh` y guías de migración y pull requests.
+
+### 🎨 Ajustes Ergonómicos de Interfaz Web
+* Botones de acción *"Actualizar Datos"* y *"Pausar Bot"* con altura institucional (42 px) y distribución en grid equilibrada.
+* Exclusividad en Motores Tácticos para operaciones vivas aceptadas y abiertas en cartera.
+* Feedback de verificación unificado inmediatamente bajo los botones en la pestaña Configuración.
+
+---
+
 ## [0.9.0] — 2026-11-07
 
 ### 🌟 Hito Mayor: Simulación Institucional Completa y Auditoría Desatendida con IA
