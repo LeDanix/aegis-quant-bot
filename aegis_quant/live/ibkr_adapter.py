@@ -399,9 +399,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         self, ib: Any, spec: UcitsInstrumentSpec, cfg: dict[str, Any]
     ) -> tuple[Any | None, float]:
         """Califica un contrato UCITS en EUR por ISIN probando el venue preferido y fallbacks seguros."""
-        preferred = str(cfg.get("ibkr_exchange", "GETTEX2") or "GETTEX2").strip().upper()
+        preferred = str(cfg.get("ibkr_exchange", "SMART") or "SMART").strip().upper()
         venues: list[str] = []
-        for v in (preferred, "GETTEX2", "GETTEX", "TGATE", "SMART", "IBIS2", "IBIS"):
+        for v in (preferred, "SMART", "IBIS2", "IBIS", "GETTEX2", "GETTEX", "TGATE"):
             if v and v not in venues:
                 venues.append(v)
 

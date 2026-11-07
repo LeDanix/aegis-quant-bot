@@ -22,7 +22,7 @@
   "ibkr_paper_port": 4002,
   "ibkr_live_port": 4001,
   "ibkr_client_id": 10,
-  "ibkr_exchange": "TGATE",
+  "ibkr_exchange": "SMART",
   "ibkr_limit_collar_bps": 8.0,
   "notify_channel": "SIGNAL",
   "signal_api_url": "https://signal.callmebot.com/signal/send.php",
