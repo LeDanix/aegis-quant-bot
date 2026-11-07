@@ -892,6 +892,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             collar_bps = base_collar
 
         executed_orders: list[dict[str, Any]] = []
+        rejected_orders: list[dict[str, Any]] = []
         target_meta_by_broker: dict[str, dict[str, Any]] = {}
 
         try:
@@ -1106,6 +1107,26 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                             f"Estado: {status_str}. Motivo: {err_msgs or 'Rechazo del mercado'}"
                         )
                         self.store.append_log(fail_msg, "ERROR")
+
+                        rej_record: dict[str, Any] = {
+                            "time": now_str,
+                            "broker": self.broker_label,
+                            "client_order_id": client_oid,
+                            "symbol": spec.broker_symbol,
+                            "isin": spec.isin,
+                            "currency": "EUR",
+                            "side": ord_req["side"],
+                            "qty": shares_to_send,
+                            "price": round(lmt_px, 4),
+                            "limit_price": lmt_px,
+                            "notional_usd": round(shares_to_send * lmt_px, 2),
+                            "commission_eur": 0.0,
+                            "motor": ord_req["motor"],
+                            "reason": f"Rechazada por IBKR ({status_str}): {err_msgs or 'Orden descartada por bróker'}",
+                            "status": "REJECTED",
+                            "error_message": err_msgs or f"Estado: {status_str}",
+                        }
+                        rejected_orders.append(rej_record)
                         continue
 
                     avg_fill = float(getattr(getattr(trade, "orderStatus", None), "avgFillPrice", 0.0) or 0.0)
@@ -1169,17 +1190,24 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 float(updated_state["account"].get("realized_pnl_usd", 0.0)) + realized_delta, 2
             )
 
-        updated_state["orders_history"] = (executed_orders + updated_state.get("orders_history", []))[:100]
+        updated_state["orders_history"] = (executed_orders + rejected_orders + updated_state.get("orders_history", []))[
+            :100
+        ]
+        if rejected_orders:
+            updated_state["last_rejected_orders"] = rejected_orders
+        else:
+            updated_state.pop("last_rejected_orders", None)
         updated_state["last_scan_time"] = now_str
         self.store.save_state(updated_state)
         self._append_eur_ledger_entries(executed_orders, now_str)
 
+        rej_suffix = f" ({len(rejected_orders)} rechazada(s))" if rejected_orders else ""
         msg = (
-            f"{self.broker_label}: {len(executed_orders)} órdenes procesadas | "
+            f"{self.broker_label}: {len(executed_orders)} órdenes procesadas{rej_suffix} | "
             f"{len(updated_state.get('positions', []))} posiciones UCITS en custodia."
         )
-        self.store.append_log(msg, "SUCCESS")
-        return True, executed_orders, msg
+        self.store.append_log(msg, "SUCCESS" if not rejected_orders else "WARN")
+        return len(rejected_orders) == 0, executed_orders, msg
 
     def close_all_positions(self, reason: str = "Botón de Pánico / Cierre Total desde Web") -> tuple[bool, str]:
         cfg = self.store.get_config()

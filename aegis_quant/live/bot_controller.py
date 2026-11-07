@@ -38,7 +38,7 @@ from aegis_quant.live.broker_adapter import (
     LocalPaperBrokerAdapter,
 )
 from aegis_quant.live.config_store import BotConfigStore
-from aegis_quant.live.ibkr_adapter import IBKRBrokerAdapter
+from aegis_quant.live.ibkr_adapter import REVERSE_CUSTODY_TO_INTERNAL, IBKRBrokerAdapter
 from aegis_quant.live.notifier_service import MultiChannelNotifier
 from aegis_quant.live.nyse_calendar import (
     get_market_session_status,
@@ -124,6 +124,7 @@ class LiveBotController:
         if not res.in_sync and res.action_taken == "AUTO_ALIGNED":
             self.store.save_state(res.reconciled_state)
             self.store.append_log(res.summary_message, "WARN")
+        self._reconcile_tactical_trades_with_positions(res.reconciled_state)
         return {
             "ok": True,
             "message": res.summary_message,
@@ -132,6 +133,47 @@ class LiveBotController:
             "discrepancies_count": len(res.discrepancies),
             "summary": res.summary_message,
         }
+
+    def _reconcile_tactical_trades_with_positions(self, state: dict[str, Any]) -> None:
+        """Garantiza que ninguna señal táctica figure como abierta si no está en custodia real."""
+        if not self.tactical_status_cache:
+            return
+
+        custody_symbols: set[str] = set()
+        for p in state.get("positions", []):
+            qty = float(p.get("shares", p.get("qty", 0.0)) or 0.0)
+            if qty > 0:
+                int_s = str(p.get("internal_symbol", "")).upper()
+                brk_s = str(p.get("broker_symbol", p.get("symbol", ""))).upper()
+                if int_s:
+                    custody_symbols.add(int_s)
+                if brk_s:
+                    custody_symbols.add(brk_s)
+                if brk_s in REVERSE_CUSTODY_TO_INTERNAL:
+                    custody_symbols.add(REVERSE_CUSTODY_TO_INTERNAL[brk_s].upper())
+
+        current_open = self.tactical_status_cache.get("open_trades", [])
+        reconciled_open: list[dict[str, Any]] = []
+        unadopted = list(self.tactical_status_cache.get("unadopted_trades", []))
+        existing_unadopted_keys = {(u.get("symbol"), u.get("engine_id"), u.get("entry_date")) for u in unadopted}
+
+        for ot in current_open:
+            sym = str(ot.get("symbol", "")).upper()
+            if sym in custody_symbols:
+                reconciled_open.append(ot)
+            else:
+                key = (ot.get("symbol"), ot.get("engine_id"), ot.get("entry_date"))
+                if key not in existing_unadopted_keys:
+                    ot_copy = dict(ot)
+                    ot_copy["unadopted"] = True
+                    ot_copy["unadopted_reason"] = (
+                        "Orden rechazada o no ejecutada en bróker (custodia en 0). Cartera protegida 100% en liquidez."
+                    )
+                    unadopted.append(ot_copy)
+                    existing_unadopted_keys.add(key)
+
+        self.tactical_status_cache["open_trades"] = reconciled_open
+        self.tactical_status_cache["unadopted_trades"] = unadopted
 
     # -------------------------------------------------------------------------
     # GESTIÓN HORARIA Y CALENDARIO NYSE (DELEGADO A nyse_calendar.py)
@@ -460,53 +502,88 @@ class LiveBotController:
         if stops_today:
             self._suppress_same_day_stopped_reentries(live_res, stops_today, today_ny_str)
 
-        # Filtrado de señales tácticas previas a la época del entorno activo (env_epoch_date)
+        # Filtrado de señales tácticas y conciliación contra custodia real
         env_epoch = str(cfg.get("env_epoch_date", "") or "").strip()
-        if env_epoch:
-            custody_symbols = {
-                str(p.get("internal_symbol", p.get("symbol", ""))).upper()
-                for p in state.get("positions", [])
-                if float(p.get("shares", p.get("qty", 0.0)) or 0.0) > 0
-            }
-            open_trades = live_res["tactical"].get("open_trades", [])
-            unadopted_symbols = set()
-            for ot in open_trades:
-                entry_d = str(ot.get("entry_date", "") or "")
-                sym = str(ot.get("symbol", "")).upper()
-                if entry_d and entry_d < env_epoch and sym not in custody_symbols:
+        custody_symbols = {
+            str(p.get("internal_symbol", p.get("symbol", ""))).upper()
+            for p in state.get("positions", [])
+            if float(p.get("shares", p.get("qty", 0.0)) or 0.0) > 0
+        }
+        for p in state.get("positions", []):
+            bs = str(p.get("broker_symbol", "")).upper()
+            if bs in REVERSE_CUSTODY_TO_INTERNAL:
+                custody_symbols.add(REVERSE_CUSTODY_TO_INTERNAL[bs].upper())
+
+        open_trades = live_res["tactical"].get("open_trades", [])
+        unadopted_symbols = set()
+
+        # Órdenes de hoy que fueron rechazadas o canceladas por el bróker
+        today_rejected_symbols = set()
+        for ord_h in state.get("orders_history", []):
+            if str(ord_h.get("time", ""))[:10] == today_ny_str and ord_h.get("status") in (
+                "REJECTED",
+                "CANCELLED",
+                "APICANCELLED",
+                "INACTIVE",
+            ):
+                s = str(ord_h.get("symbol", "")).upper()
+                today_rejected_symbols.add(s)
+                if s in REVERSE_CUSTODY_TO_INTERNAL:
+                    today_rejected_symbols.add(REVERSE_CUSTODY_TO_INTERNAL[s].upper())
+
+        for ot in open_trades:
+            entry_d = str(ot.get("entry_date", "") or "")
+            sym = str(ot.get("symbol", "")).upper()
+            if sym not in custody_symbols:
+                if env_epoch and entry_d and entry_d < env_epoch:
                     ot["unadopted"] = True
                     ot["unadopted_reason"] = (
                         f"Señal previa a la época del entorno ({entry_d} < {env_epoch}). "
                         "No adoptada para evitar persecución tardía."
                     )
                     unadopted_symbols.add(sym)
+                elif entry_d and entry_d < today_ny_str:
+                    ot["unadopted"] = True
+                    ot["unadopted_reason"] = (
+                        f"Señal histórica ({entry_d}) inexistente en custodia real del bróker. "
+                        "No adoptada para preservar integridad patrimonial."
+                    )
+                    unadopted_symbols.add(sym)
+                elif sym in today_rejected_symbols:
+                    ot["unadopted"] = True
+                    ot["unadopted_reason"] = (
+                        "Orden rechazada o cancelada por el bróker hoy. " "Cartera protegida 100% en liquidez."
+                    )
+                    unadopted_symbols.add(sym)
                 else:
                     ot["unadopted"] = False
+            else:
+                ot["unadopted"] = False
 
-            # Si hay señales tácticas no adoptadas, omitir su peso de targets
-            if unadopted_symbols:
-                for sym in list(live_res["targets"].keys()):
-                    if sym in unadopted_symbols:
-                        core_w = float(live_res["targets"][sym].get("core_weight", 0.0) or 0.0)
-                        if core_w > 0.001:
-                            live_res["targets"][sym]["weight"] = round(core_w, 4)
-                            live_res["targets"][sym]["tactical_weight"] = 0.0
-                            live_res["targets"][sym]["motor"] = "CORE_BULL"
-                            live_res["targets"][sym]["reason"] = (
-                                f"Núcleo Inteligente Modo 3 Élite ({live_res['live_scan'].get('vts_state', 'CONTANGO')})"
-                            )
-                        else:
-                            del live_res["targets"][sym]
+        # Si hay señales tácticas no adoptadas, omitir su peso de targets
+        if unadopted_symbols:
+            for sym in list(live_res["targets"].keys()):
+                if sym in unadopted_symbols:
+                    core_w = float(live_res["targets"][sym].get("core_weight", 0.0) or 0.0)
+                    if core_w > 0.001:
+                        live_res["targets"][sym]["weight"] = round(core_w, 4)
+                        live_res["targets"][sym]["tactical_weight"] = 0.0
+                        live_res["targets"][sym]["motor"] = "CORE_BULL"
+                        live_res["targets"][sym]["reason"] = (
+                            f"Núcleo Inteligente Modo 3 Élite ({live_res['live_scan'].get('vts_state', 'CONTANGO')})"
+                        )
+                    else:
+                        del live_res["targets"][sym]
 
-                # Recalcular target_weights en el resumen táctico
-                live_res["tactical"]["target_weights"] = {
-                    k: round(v["weight"] * 100.0, 1) for k, v in live_res["targets"].items()
-                }
+            # Recalcular target_weights en el resumen táctico
+            live_res["tactical"]["target_weights"] = {
+                k: round(v["weight"] * 100.0, 1) for k, v in live_res["targets"].items()
+            }
 
-            # Para la interfaz y reporte de ejecución, open_trades contiene ÚNICAMENTE señales activas de este entorno.
-            # Las señales teóricas previas no adoptadas se archivan en unadopted_trades para no distorsionar la visualización.
-            live_res["tactical"]["unadopted_trades"] = [ot for ot in open_trades if ot.get("unadopted")]
-            live_res["tactical"]["open_trades"] = [ot for ot in open_trades if not ot.get("unadopted")]
+        # Para la interfaz y reporte de ejecución, open_trades contiene ÚNICAMENTE señales activas de este entorno.
+        # Las señales teóricas previas no adoptadas se archivan en unadopted_trades para no distorsionar la visualización.
+        live_res["tactical"]["unadopted_trades"] = [ot for ot in open_trades if ot.get("unadopted")]
+        live_res["tactical"]["open_trades"] = [ot for ot in open_trades if not ot.get("unadopted")]
 
         self.live_scan_cache = live_res["live_scan"]
         self.tactical_status_cache = live_res["tactical"]
@@ -839,6 +916,39 @@ class LiveBotController:
         for co in closed_orders:
             self._send_mobile_alert(self._build_closed_trade_notification(co, total_eq, fx_rate))
 
+    def _build_rejected_order_notification(self, ro: dict[str, Any], state: dict[str, Any]) -> str:
+        sym = ro.get("symbol", "N/A")
+        isin = ro.get("isin", "")
+        isin_str = f" ({isin})" if isin else ""
+        side = ro.get("side", "BUY")
+        qty = ro.get("qty", 0)
+        px = float(ro.get("limit_price") or ro.get("price") or 0.0)
+        curr = ro.get("currency", "EUR")
+        motor = ro.get("motor", "DESCONOCIDO")
+        reason = ro.get("error_message") or ro.get("reason") or "Descartada por bróker"
+        cash = float(state.get("account", {}).get("cash_usd", 0.0))
+        total_eq = float(state.get("account", {}).get("total_equity_usd", 1.0))
+        cash_pct = round((cash / max(1.0, total_eq)) * 100.0, 1)
+
+        return (
+            f"🚨 ALERTA CRÍTICA: Orden rechazada en Interactive Brokers\n\n"
+            f"• Activo: {sym}{isin_str}\n"
+            f"• Operación: {side} {qty} uds @ {px:.2f} {curr}\n"
+            f"• Motor: {motor}\n"
+            f"• Motivo IBKR: {reason}\n\n"
+            f"⚠️ La orden fue descartada por IBKR. La posición NO se ha abierto y tu capital permanece al {cash_pct}% en liquidez.\n"
+            f"Por favor, atiende a lo que está ocurriendo en el bróker."
+        )
+
+    def _dispatch_rejected_order_alerts(self, state_after: dict[str, Any]) -> None:
+        """Despacha alerta crítica inmediata ante cualquier orden rechazada por IBKR."""
+        last_rejected = state_after.get("last_rejected_orders", [])
+        if not last_rejected:
+            return
+        for ro in last_rejected:
+            msg = self._build_rejected_order_notification(ro, state_after)
+            self._send_mobile_alert(msg)
+
     def _resolve_position_stop(self, p: dict[str, Any]) -> tuple[str, float, float]:
         """Devuelve (tactical_motor, broker_stop_price, internal_stop_price) para una posición."""
         tac_motor = str(p.get("tactical_motor") or "").strip()
@@ -1023,6 +1133,8 @@ class LiveBotController:
             )
 
             state_after = self.store.get_state()
+            self._dispatch_rejected_order_alerts(state_after)
+            self._reconcile_tactical_trades_with_positions(state_after)
             hist_stops = list(state_after.get("intraday_stops_triggered", [])) + triggered_list
             state_after["intraday_stops_triggered"] = hist_stops[-30:]
             state_after["sentinel_last_check"] = {
@@ -1113,6 +1225,8 @@ class LiveBotController:
             broker = self._get_broker()
             ok, orders, msg = broker.execute_target_weights(targets, reason_summary=trigger_source)
             state_after = self.store.get_state()
+            self._dispatch_rejected_order_alerts(state_after)
+            self._reconcile_tactical_trades_with_positions(state_after)
 
             # Despacho de alertas individuales de operaciones cerradas (🟢 / 🔴)
             self._dispatch_closed_trade_alerts(orders, state_after)
@@ -1159,6 +1273,8 @@ class LiveBotController:
         )
         pulse = self.refresh_market_pulse()
         state_after = self.store.get_state()
+        self._dispatch_rejected_order_alerts(state_after)
+        self._reconcile_tactical_trades_with_positions(state_after)
         if orders:
             self._dispatch_closed_trade_alerts(orders, state_after)
             full_msg = self._build_notification_message(
@@ -1196,6 +1312,7 @@ class LiveBotController:
         broker = self._get_broker()
         conn_ok, conn_msg = broker.test_connection()
         state = broker.get_portfolio_snapshot()
+        self._reconcile_tactical_trades_with_positions(state)
         t_info = self.get_time_info(cfg.get("schedule_time_ny", "15:55"))
 
         return {
@@ -1341,11 +1458,18 @@ class LiveBotController:
             "TEST_IBKR_CONNECTION": self._action_test_ibkr_connection,
             "TEST_IBKR_CONTRACTS": self._action_test_ibkr_contracts,
             "RECONCILE_NOW": lambda _: self.reconcile_state_with_broker(),
+            "DISMISS_REJECTED": lambda _: self._action_dismiss_rejected(),
         }
         handler = dispatch.get(action)
         if not handler:
             return {"ok": False, "message": f"Unknown action: {action}"}
         return handler(action_payload)
+
+    def _action_dismiss_rejected(self) -> dict[str, Any]:
+        state = self.store.get_state()
+        state.pop("last_rejected_orders", None)
+        self.store.save_state(state)
+        return {"ok": True, "message": "Aviso de orden rechazada descartado."}
 
     def _send_mobile_alert(self, text: str) -> None:
         """Envía el mensaje formateado a través de los canales móviles activos."""

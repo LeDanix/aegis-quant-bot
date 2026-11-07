@@ -4013,6 +4013,20 @@ function renderLiveControlCenter(data, populateForm = false) {
     }
   }
 
+  // 3b. Banner de Órdenes Rechazadas en Bróker
+  const rejBanner = document.getElementById('pt-order-rejected-banner');
+  const rejDesc = document.getElementById('pt-order-rejected-desc');
+  const lastRej = state.last_rejected_orders || [];
+  if (rejBanner && rejDesc) {
+    if (lastRej.length > 0) {
+      const r = lastRej[0];
+      rejDesc.innerHTML = `<strong>${escHtml(r.symbol)}</strong> (${escHtml(r.side)} ${r.qty} uds · ${escHtml(r.motor)}): ${escHtml(r.error_message || r.reason || 'Orden descartada por IBKR')}. Cartera protegida 100% en liquidez.`;
+      rejBanner.classList.remove('hidden');
+    } else {
+      rejBanner.classList.add('hidden');
+    }
+  }
+
   // 4. Métricas de Cuenta
   const eqEl = document.getElementById('pt-total-equity');
   if (eqEl) eqEl.textContent = fmtAcct(totalEq);
@@ -4173,15 +4187,33 @@ function renderLiveControlCenter(data, populateForm = false) {
       ordTbody.innerHTML = recentOrders
         .map((o) => {
           const isBuy = String(o.side || '').includes('BUY');
-          const sideCls = isBuy ? 'text-brand-700 dark:text-brand-300' : 'text-amber-700 dark:text-amber-400';
+          const isRejected = o.status === 'REJECTED';
+          const isCancelled = o.status === 'CANCELLED' || o.status === 'APICANCELLED' || o.status === 'INACTIVE';
+          let sideCls = isBuy ? 'text-brand-700 dark:text-brand-300' : 'text-amber-700 dark:text-amber-400';
+          if (isRejected) sideCls = 'text-rose-700 dark:text-rose-400';
+
+          let statusBadge = `<span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-bold border border-brand-200 dark:border-brand-800">${escHtml(o.status)}</span>`;
+          if (isRejected) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold border border-rose-300 dark:border-rose-800" title="${escHtml(o.error_message || o.reason || '')}">RECHAZADA</span>`;
+          } else if (isCancelled) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-300 dark:border-amber-800">CANCELADA</span>`;
+          }
+
+          const reasonSub = isRejected && (o.error_message || o.reason)
+            ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 truncate max-w-[280px]" title="${escHtml(o.error_message || o.reason)}">${escHtml(o.error_message || o.reason)}</div>`
+            : '';
+
           return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
               <td class="py-2 px-3 text-slate-500 dark:text-slate-400 text-[11px]">${escHtml(o.time)}</td>
               <td class="py-2 px-3 font-bold ${sideCls}">${escHtml(o.side)}</td>
               <td class="py-2 px-3 font-bold text-slate-900 dark:text-slate-100">${escHtml(o.symbol)}</td>
               <td class="py-2 px-3 text-right text-slate-700 dark:text-slate-200">${(String(o.currency || '').toUpperCase() === 'EUR' ? fmtEUR : fmtAcct)(o.notional_usd)}</td>
-              <td class="py-2 px-3 font-sans text-[11px] text-slate-600 dark:text-slate-300">${escHtml(o.motor)}</td>
-              <td class="py-2 px-3"><span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-bold border border-brand-200 dark:border-brand-800">${escHtml(o.status)}</span></td>
+              <td class="py-2 px-3 font-sans text-[11px] text-slate-600 dark:text-slate-300">
+                <div>${escHtml(o.motor)}</div>
+                ${reasonSub}
+              </td>
+              <td class="py-2 px-3">${statusBadge}</td>
             </tr>
           `;
         })
@@ -4192,11 +4224,28 @@ function renderLiveControlCenter(data, populateForm = false) {
       ordMobCards.innerHTML = recentOrders
         .map((o) => {
           const isBuy = String(o.side || '').includes('BUY');
-          const sidePill = isBuy
+          const isRejected = o.status === 'REJECTED';
+          const isCancelled = o.status === 'CANCELLED' || o.status === 'APICANCELLED' || o.status === 'INACTIVE';
+          let sidePill = isBuy
             ? 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200'
             : 'bg-amber-50 text-amber-800 dark:bg-slate-900 dark:text-amber-300';
+          if (isRejected) {
+            sidePill = 'bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+          }
+
+          let statusBadge = `<span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-mono font-bold">${escHtml(o.status)}</span>`;
+          if (isRejected) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-mono font-bold border border-rose-300 dark:border-rose-800">RECHAZADA</span>`;
+          } else if (isCancelled) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-bold border border-amber-300 dark:border-amber-800">CANCELADA</span>`;
+          }
+
+          const mobReason = isRejected && (o.error_message || o.reason)
+            ? `<div class="text-[10px] text-rose-600 dark:text-rose-400 font-sans leading-tight mt-1 border-t border-rose-100 dark:border-rose-900/40 pt-1">${escHtml(o.error_message || o.reason)}</div>`
+            : '';
+
           return `
-            <div class="p-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 space-y-1.5">
+            <div class="p-3 rounded-md border ${isRejected ? 'border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/20' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} space-y-1.5">
               <div class="flex items-center justify-between gap-2 font-mono tabular-nums">
                 <div class="flex items-center gap-1.5">
                   <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${sidePill}">${escHtml(o.side)}</span>
@@ -4206,8 +4255,9 @@ function renderLiveControlCenter(data, populateForm = false) {
               </div>
               <div class="flex items-center justify-between gap-2 text-[11px]">
                 <span class="font-mono tabular-nums text-slate-400">${escHtml(o.time)} · ${escHtml(o.motor || '')}</span>
-                <span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-mono font-bold">${escHtml(o.status)}</span>
+                ${statusBadge}
               </div>
+              ${mobReason}
             </div>
           `;
         })
@@ -4281,6 +4331,12 @@ function renderLiveControlCenter(data, populateForm = false) {
     setVal('cfg-sig-apikey', cfg.signal_apikey || '');
   }
 }
+
+window.dismissRejectedBanner = function () {
+  triggerLiveAction('DISMISS_REJECTED');
+  const rejBanner = document.getElementById('pt-order-rejected-banner');
+  if (rejBanner) rejBanner.classList.add('hidden');
+};
 
 // ============================================================================
 // ACCIONES EN VIVO Y GUARDADO DE CONFIGURACIÓN

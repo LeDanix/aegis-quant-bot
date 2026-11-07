@@ -91,11 +91,18 @@ class _FakeOrderStatus:
 
 
 @dataclass
+class _FakeTradeLogEntry:
+    message: str = ""
+    errorCode: int = 0
+
+
+@dataclass
 class _FakeTrade:
     contract: Any
     order: Any
     orderStatus: _FakeOrderStatus
     fills: list[_FakeFill] = field(default_factory=list)
+    log: list[Any] = field(default_factory=list)
 
 
 class _FakeIBGatewayState:
@@ -112,6 +119,7 @@ class _FakeIBGatewayState:
         self.cash = cash_eur
         self.currency = currency
         self.smart_only_isins = smart_only_isins or set()
+        self.reject_all_orders: bool = False
         self.positions: dict[str, _FakePortfolioItem] = {}
         self.open_trades: list[_FakeTrade] = []
         self.placed_orders_log: list[tuple[str, str, int, float, str]] = []
@@ -191,6 +199,18 @@ class _FakeIBClient:
         return [_FakeTicker(bid=round(px - 0.01, 4), ask=round(px + 0.01, 4), last=px, close=px)]
 
     def placeOrder(self, contract: Any, order: Any) -> _FakeTrade:
+        if self.gw.reject_all_orders:
+            return _FakeTrade(
+                contract=contract,
+                order=order,
+                orderStatus=_FakeOrderStatus(status="Cancelled"),
+                log=[
+                    _FakeTradeLogEntry(
+                        message="Error 10311, reqId 58: This order will be directly routed to GETTEX2. Direct routed orders may result in higher trade fees. Restriction is specified in Precautionary Settings of Global Configuration/API.",
+                        errorCode=10311,
+                    )
+                ],
+            )
         sym = str(getattr(contract, "symbol", "") or "")
         isin = str(getattr(contract, "secId", "") or "")
         action = str(getattr(order, "action", "BUY")).upper()
@@ -670,6 +690,82 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
         self.assertIn("2026-10-30 < 2026-11-04", ot.get("unadopted_reason", ""))
         self.assertNotIn("QQQ", targets)
         self.assertIn("SPY", targets)
+
+    def test_ibkr_rejected_order_handling_and_reconciliation(self) -> None:
+        """Verifica que ante una orden cancelada/rechazada por IBKR:
+        1. Se registra en orders_history con status='REJECTED' y mensaje de error.
+        2. Se guarda en last_rejected_orders.
+        3. Se despacha alerta crítica a Signal móvil.
+        4. Las señales tácticas sin custodia se purgan de open_trades a unadopted_trades.
+        5. La acción DISMISS_REJECTED descarta el aviso.
+        """
+        gw = _FakeIBGatewayState(accounts=["DU7654321"], cash_eur=10000.0)
+        gw.reject_all_orders = True
+
+        adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="PAPER",
+            ib_factory=lambda: _FakeIBClient(gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+
+        ctrl = LiveBotController(
+            self.tmpdir,
+            summary_data={},
+            start_scheduler=False,
+            enable_network_init=False,
+        )
+        ctrl.store = self.store
+        ctrl.tactical_status_cache = {
+            "open_trades": [
+                {
+                    "symbol": "QQQ",
+                    "engine_id": "M5_VOL_CRUSH",
+                    "entry_date": "2026-11-06",
+                    "entry_price": 56.68,
+                }
+            ],
+            "unadopted_trades": [],
+        }
+
+        # 1. Ejecutar orden que IBKR descarta
+        with patch.object(ctrl, "_get_broker", return_value=adapter):
+            ok, executed, msg = adapter.execute_target_weights(
+                {"QQQ": {"weight": 0.45, "direction": "LONG", "motor": "M5_VOL_CRUSH", "reason": "Vol-Crush QQQ"}},
+                "Test Rechazo IBKR",
+            )
+            self.assertFalse(ok)
+            self.assertEqual(executed, [])
+
+            state = self.store.get_state()
+            self.assertEqual(len(state.get("last_rejected_orders", [])), 1)
+            rej_order = state["last_rejected_orders"][0]
+            self.assertEqual(rej_order["symbol"], "XNAS")
+            self.assertEqual(rej_order["status"], "REJECTED")
+            self.assertIn("10311", rej_order["error_message"])
+
+            # 2. Despacho de alerta crítica móvil
+            sent_alerts: list[str] = []
+            with patch.object(ctrl, "_send_mobile_alert", side_effect=sent_alerts.append):
+                ctrl._dispatch_rejected_order_alerts(state)
+            self.assertEqual(len(sent_alerts), 1)
+            self.assertIn("ALERTA CRÍTICA: Orden rechazada en Interactive Brokers", sent_alerts[0])
+            self.assertIn("XNAS", sent_alerts[0])
+            self.assertIn("M5_VOL_CRUSH", sent_alerts[0])
+
+            # 3. Conciliación de señales tácticas: QQQ no está en custodia -> purgado de open_trades
+            ctrl._reconcile_tactical_trades_with_positions(state)
+            self.assertEqual(len(ctrl.tactical_status_cache["open_trades"]), 0)
+            self.assertEqual(len(ctrl.tactical_status_cache["unadopted_trades"]), 1)
+            self.assertTrue(ctrl.tactical_status_cache["unadopted_trades"][0]["unadopted"])
+
+            # 4. Acción DISMISS_REJECTED
+            res = ctrl.handle_action({"action": "DISMISS_REJECTED"})
+            self.assertTrue(res["ok"])
+            state_after = self.store.get_state()
+            self.assertNotIn("last_rejected_orders", state_after)
 
 
 if __name__ == "__main__":
