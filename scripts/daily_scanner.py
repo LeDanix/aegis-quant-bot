@@ -6,15 +6,20 @@ y las señales tácticas activas hoy en los 5 Motores.
 """
 
 import os
+import sys
 
-from aegis_quant.data.market_repository import MarketDataRepository
-from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
-from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine
+# Asegurar path raíz del proyecto de forma absoluta
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from aegis_quant.data.market_repository import MarketDataRepository  # noqa: E402
+from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine  # noqa: E402
+from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine  # noqa: E402
 
 
 def main():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = os.path.join(base_dir, "data")
+    data_dir = os.path.join(BASE_DIR, "data")
 
     repo = MarketDataRepository(data_dir=data_dir)
     raw_universe = repo.load_universe(force_refresh=False, verbose=False)

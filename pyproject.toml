@@ -1,6 +1,6 @@
 [project]
 name = "aegis-quant"
-version = "0.1.0"
+version = "0.9.0"
 description = "Institutional-grade Quantitative Trading Engine (Mode 3 Multi-Engine + VTS Volatility Regime Filtering)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -58,9 +58,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "web_app/server.py" = ["E402"]
-"main_backtest.py" = ["E402"]
-"daily_scanner.py" = ["E402"]
-"build_dashboard.py" = ["E402"]
+"scripts/*" = ["E402"]
 "tests/*" = ["E402"]
 "aegis_quant/research/*" = ["E402"]
 

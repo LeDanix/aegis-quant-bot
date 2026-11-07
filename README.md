@@ -79,17 +79,17 @@ Navigate to:
 
 - **Run Historical Backtest (2007–2026)**:
   ```powershell
-  poetry run python main_backtest.py
+  poetry run python scripts/main_backtest.py
   ```
 
 - **Run Daily Live Market Scan**:
   ```powershell
-  poetry run python daily_scanner.py
+  poetry run python scripts/daily_scanner.py
   ```
 
 - **Regenerate Static Audit Dashboard**:
   ```powershell
-  poetry run python build_dashboard.py
+  poetry run python scripts/build_dashboard.py
   ```
 
 ---
@@ -198,4 +198,5 @@ All exhaustive architectural, operational, and regulatory documentation is centr
 - **[REQUISITOS_Y_TESTS_FIABILIDAD.md](docs/REQUISITOS_Y_TESTS_FIABILIDAD.md)**: Especificación formal de los 13 requisitos de fiabilidad operativa y UX (hot-swapping de motores, botón de pánico, persistencia atómica, cortafuegos de dos niveles, modo copiloto y Centinela Intradía de Doble Contador), verificados por la suite de tests automatizados.
 - **[OPERATIONAL_FAQ_AND_DECISIONS.md](docs/OPERATIONAL_FAQ_AND_DECISIONS.md)**: Registro histórico y vivo de decisiones cuantitativas, estudio empírico 2007–2026 del Doble Contador, operativa en Tradegate en EUR con órdenes Limit y selección de ETFs UCITS (`SPYL`, `EQQQ`, `4GLD`, `BTCE`, etc.).
 - **[AUDIT_AND_PROPOSALS.md](docs/AUDIT_AND_PROPOSALS.md)**: Auditoría cuantitativa independiente 2007–2026, pruebas de ablación (*leave-one-out*), evaluación empírica de candidatos M6–M9 y dictamen de robustez.
+- **[ROADMAP.md](docs/ROADMAP.md)**: Hoja de ruta estratégica de versiones (v0.9.0 Beta Paper -> v0.9.5 Validación en Sombra -> v1.0.0 Dinero Real en Producción).
 - **[ROADMAP_AND_HANDOVER.md](docs/ROADMAP_AND_HANDOVER.md)**: Manual de traspaso técnico, fórmulas matemáticas, gestión de liquidez y protocolo de paso a dinero real.

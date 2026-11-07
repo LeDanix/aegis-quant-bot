@@ -858,7 +858,7 @@ renderAll();
 
 
 if __name__ == "__main__":
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    summary_file = os.path.join(base_dir, "data", "aegis_backtest_summary.json")
-    local_dash = os.path.join(base_dir, "dashboard.html")
+    BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    summary_file = os.path.join(BASE_DIR, "data", "aegis_backtest_summary.json")
+    local_dash = os.path.join(BASE_DIR, "dashboard.html")
     build_html_dashboard(summary_file, [local_dash])

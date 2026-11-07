@@ -10,19 +10,24 @@ Compara:
 
 import json
 import os
+import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from aegis_quant.data.market_repository import MarketDataRepository
-from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
-from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine
-from aegis_quant.robustness.robustness_analyzer import RobustnessAnalyzer
-from aegis_quant.tax.spanish_tax_engine import compute_backtest_tax_waterfall
+# Asegurar path raíz del proyecto de forma absoluta
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from aegis_quant.data.market_repository import MarketDataRepository  # noqa: E402
+from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine  # noqa: E402
+from aegis_quant.portfolio.aegis_engine import AegisPortfolioEngine  # noqa: E402
+from aegis_quant.robustness.robustness_analyzer import RobustnessAnalyzer  # noqa: E402
+from aegis_quant.tax.spanish_tax_engine import compute_backtest_tax_waterfall  # noqa: E402
 
 
 def run_aegis_backtest() -> dict:
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = os.path.join(base_dir, "data")
+    data_dir = os.path.join(BASE_DIR, "data")
 
     print("=" * 88)
     print("AEGIS-QUANT | MOTOR INSTITUCIONAL ORIENTADO A OBJETOS (2007 - 2026)")

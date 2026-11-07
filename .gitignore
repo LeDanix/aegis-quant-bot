@@ -49,6 +49,7 @@ data/cache_etf_hourly/
 data/.tmp_*.json
 data/*.log
 *.log
+dashboard.html
 .env
 .env.*
 !.env.*.example
