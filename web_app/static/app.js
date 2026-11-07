@@ -3545,20 +3545,14 @@ function updateScheduleAndDstUI(data, cfg) {
 // TARJETA DE MOTORES TÁCTICOS EN VIVO (M1–M6)
 // ============================================================================
 function renderTacticalEnginesCard(data, cfg) {
-  const asofBadge = document.getElementById('tactical-asof-badge');
   const regimePill = document.getElementById('tactical-regime-pill');
   const corePills = document.getElementById('tactical-core-pills');
   const bodyEl = document.getElementById('tactical-live-body');
   if (!bodyEl) return;
 
   const tac = data?.tactical || null;
-  const closeTxt = data?.schedule_time_madrid ? `Cierre ${data.schedule_time_madrid} Madrid` : 'Cierre 21:55 Madrid';
 
   if (tac) {
-    if (asofBadge) {
-      asofBadge.textContent = closeTxt;
-    }
-
     if (regimePill) {
       const ratioStr = tac.vts_ratio !== undefined && tac.vts_ratio !== null ? ` · VTS ${Number(tac.vts_ratio).toFixed(3)}` : '';
       const shortState = (tac.vts_state || tac.regime || 'CONTANGO').split(' (')[0];
@@ -3576,10 +3570,6 @@ function renderTacticalEnginesCard(data, cfg) {
       } else {
         corePills.innerHTML = `<span class="px-2.5 py-0.5 rounded bg-amber-50 dark:bg-slate-800 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">Core: 0% (Escudo Volatilidad)</span>`;
       }
-    }
-  } else {
-    if (asofBadge) {
-      asofBadge.textContent = closeTxt;
     }
   }
 
@@ -3892,10 +3882,10 @@ function renderLiveControlCenter(data, populateForm = false) {
   if (toggleBtn) {
     if (botRunning) {
       toggleBtn.textContent = 'Pausar Bot';
-      toggleBtn.className = 'w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer';
+      toggleBtn.className = 'btn-control-action touch-target px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer';
     } else {
       toggleBtn.textContent = 'Iniciar Bot';
-      toggleBtn.className = 'w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer';
+      toggleBtn.className = 'btn-control-action touch-target px-3 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer';
     }
   }
 

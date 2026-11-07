@@ -72,6 +72,15 @@ summary::-webkit-details-marker {
   border: 1px solid #fecaca;
   color: #7f1d1d;
   border-radius: 0.5rem;
+  min-height: 42px;
+  box-sizing: border-box;
+}
+
+/* Mandos Operativos de Inicio (Actualizar y Pausar) — Mismo alto que la pestaña de emergencia */
+.btn-control-action {
+  height: 42px;
+  min-height: 42px;
+  box-sizing: border-box;
 }
 
 html.dark .emergency-drawer {
