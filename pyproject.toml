@@ -13,6 +13,12 @@ dependencies = [
     "ib-async>=2.0.0",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
 [project.scripts]
 aegis-server = "web_app.server:main"
 

@@ -27,4 +27,4 @@ Antes de fusionar este cambio, verifica cada uno de los siguientes puntos:
 ## 🔄 Procedimiento de Despliegue en Servidor
 - [ ] Requiere reiniciar el servicio: `sudo systemctl restart aegis-quant`
 - [ ] Requiere reconstruir contenedor Docker: `docker compose restart aegis-ib-gateway`
-- [ ] Requiere actualizar dependencias en `.venv`: `pip install -r requirements.txt`
+- [ ] Requiere actualizar dependencias en `.venv`: `pip install -e .` o `poetry install`

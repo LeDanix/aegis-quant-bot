@@ -59,7 +59,7 @@ sudo bash deploy/install_ubuntu.sh
 
 El script [`deploy/install_ubuntu.sh`](file:///media/myfiles/Dani/server_related/aegis-quant-bot/deploy/install_ubuntu.sh) se encargará de:
 1. Instalar dependencias del sistema operativo (`python3-venv`, `docker`, `docker-compose-v2`, `curl`, `jq`).
-2. Crear el entorno virtual `.venv` e instalar todas las librerías de `requirements.txt`.
+2. Crear el entorno virtual `.venv` e instalar el proyecto y todas sus dependencias desde `pyproject.toml` (`pip install -e .`).
 3. Levantar el contenedor Docker de Interactive Brokers Gateway en segundo plano.
 4. Crear, habilitar e iniciar el servicio `aegis-quant.service` para arranque 24/7.
 5. Inscribir la regla en `crontab` para que la **Auditoría Diaria con IA** se ejecute a las 21:56 CET.

@@ -54,9 +54,9 @@ if [ ! -x "${PYTHON_BIN}" ]; then
     su - "${RUN_USER}" -c "python3 -m venv '${PROJECT_DIR}/.venv'"
 fi
 
-echo "  → Instalando dependencias desde requirements.txt..."
+echo "  → Instalando paquete y dependencias desde pyproject.toml..."
 su - "${RUN_USER}" -c "'${PIP_BIN}' install --upgrade pip -q"
-su - "${RUN_USER}" -c "'${PIP_BIN}' install -r '${PROJECT_DIR}/requirements.txt' -q"
+su - "${RUN_USER}" -c "'${PIP_BIN}' install -e '${PROJECT_DIR}' -q"
 echo "  ✓ Entorno virtual Python listo y actualizado."
 
 # ------------------------------------------------------------------------------
