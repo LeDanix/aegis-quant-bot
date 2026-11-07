@@ -134,15 +134,15 @@ echo "▶ [6/7] Configurando tarea Crontab para Auditoría Diaria con IA (21:56 
 AUDIT_SCRIPT="${PROJECT_DIR}/scripts/audit_ai_daily.py"
 chmod +x "${AUDIT_SCRIPT}"
 
-# Entrada de cron a las 20:56 UTC (21:56 CET invierno) de Lunes a Viernes
-CRON_JOB="56 20 * * 1-5 ${AUDIT_SCRIPT} >> ${PROJECT_DIR}/data/audit_cron.log 2>&1"
+# Entrada de cron a las 21:56 hora peninsular española (Lunes a Viernes, con auto-ajuste de horario invierno/verano)
+CRON_JOB="56 * * * 1-5 [ \"\$(TZ=Europe/Madrid date +\\%H)\" = \"21\" ] && ${AUDIT_SCRIPT} >> ${PROJECT_DIR}/data/audit_cron.log 2>&1"
 CURRENT_CRON=$(crontab -u "${RUN_USER}" -l 2>/dev/null || true)
 
 if echo "${CURRENT_CRON}" | grep -Fq "audit_ai_daily.py"; then
     echo "  ✓ La tarea de auditoría ya estaba registrada en el crontab de ${RUN_USER}."
 else
-    (echo "${CURRENT_CRON}"; echo "# Aegis-Quant Auditoria Diaria con IA (21:56 CET / 20:56 UTC Lunes a Viernes)"; echo "${CRON_JOB}") | crontab -u "${RUN_USER}" -
-    echo "  ✓ Añadida regla a crontab para ejecutarse a las 21:56 CET de Lunes a Viernes."
+    (echo "${CURRENT_CRON}"; echo "# Aegis-Quant Auditoria Diaria con IA (21:56 Madrid Lunes a Viernes)"; echo "${CRON_JOB}") | crontab -u "${RUN_USER}" -
+    echo "  ✓ Añadida regla a crontab para ejecutarse a las 21:56 CET/CEST de Lunes a Viernes."
 fi
 
 # ------------------------------------------------------------------------------
