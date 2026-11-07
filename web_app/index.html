@@ -194,52 +194,53 @@
 
       <!-- [INICIO] BARRA DE ESTADO, TELEMETRÍA Y MANDOS OPERATIVOS -->
       <div data-mobile-group="inicio" class="panel p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
 
-          <!-- BLOQUE DE INFORMACIÓN OPERATIVA (ESTADO, CONEXIÓN, MODO, SINCRONIZACIÓN Y RELOJES) -->
-          <div class="space-y-2.5 min-w-0">
-            <!-- FILA 1: ESTADO DEL BOT, CONEXIÓN Y MODO (EN LÍNEA INSTITUCIONAL) -->
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-              <div id="pt-bot-status-badge" class="flex items-center gap-1.5 font-mono shrink-0">
-                <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-                <span class="font-semibold text-slate-800 dark:text-slate-100">Bot Activo</span>
-              </div>
-              <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
-              <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
-                <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-                <span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">Conectado a Paper Trading IBKR (DUR328064)</span>
-              </div>
-              <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
-              <div id="pt-mode-text" class="text-xs font-semibold text-brand-700 dark:text-brand-300 shrink-0">
-                Modo Automático
-              </div>
+        <!-- BLOQUE DE INFORMACIÓN OPERATIVA (ESTADO, CONEXIÓN, MODO, SINCRONIZACIÓN Y RELOJES) -->
+        <div class="space-y-2.5 min-w-0">
+          <!-- FILA 1: ESTADO DEL BOT, CONEXIÓN Y MODO (EN LÍNEA INSTITUCIONAL) -->
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+            <div id="pt-bot-status-badge" class="flex items-center gap-1.5 font-mono shrink-0">
+              <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+              <span class="font-semibold text-slate-800 dark:text-slate-100">Bot Activo</span>
             </div>
-
-            <!-- FILA 2: SINCRONIZACIÓN + CUADROS WALL ST Y CENTINELA (ORDENADOS Y ALINEADOS) -->
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
-              <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span>
-              </div>
-              <div class="flex items-center gap-2 font-mono text-[10px] sm:text-[11px] shrink-0">
-                <div id="pt-dst-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Estado de la sesión de Wall Street">
-                  ○ Wall St Cerrado
-                </div>
-                <div id="pt-sentinel-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
-                  Centinela (15m)
-                </div>
-              </div>
+            <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+            <div class="flex items-center gap-1.5 min-w-0" id="pt-connection-msg">
+              <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
+              <span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">Conectado a Paper Trading IBKR (DUR328064)</span>
+            </div>
+            <span class="hidden sm:inline text-slate-300 dark:text-slate-700">•</span>
+            <div id="pt-mode-text" class="text-xs font-semibold text-brand-700 dark:text-brand-300 shrink-0">
+              Modo Automático
             </div>
           </div>
 
-          <!-- MANDOS OPERATIVOS PRINCIPALES (EN HORIZONTAL EN PC, 2 COLS EN MÓVIL) -->
-          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800">
-            <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center shadow-xs">
-              Actualizar Datos
-            </button>
-            <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="touch-target h-8 sm:h-9 px-3.5 rounded-md text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center">
-              Pausar Bot
-            </button>
+          <!-- FILA 2: SINCRONIZACIÓN + CUADROS WALL ST Y CENTINELA (ORDENADOS Y ALINEADOS) -->
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+            <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+              Sinc: <span id="pt-last-scan" class="font-semibold text-slate-700 dark:text-slate-200">--</span>
+            </div>
+            <div class="flex items-center gap-2 font-mono text-[10px] sm:text-[11px] shrink-0">
+              <div id="pt-dst-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Estado de la sesión de Wall Street">
+                ○ Wall St Cerrado
+              </div>
+              <div id="pt-sentinel-badge" class="h-7 px-3 rounded-md font-semibold flex items-center justify-center text-center bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition" title="Reloj 2: Centinela Silencioso de Stops Intradía (cada 15 min)">
+                Centinela (15m)
+              </div>
+            </div>
           </div>
+        </div>
+
+        <!-- MANDOS OPERATIVOS PRINCIPALES A TODO EL ANCHO (UNO AL LADO DEL OTRO, MÁS ALTOS) -->
+        <div class="grid grid-cols-2 gap-2.5 sm:gap-3 w-full pt-1">
+          <button onclick="fetchLiveStatus(true, true)" type="button" aria-label="Actualizar cotizaciones y estado en pantalla" class="w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white transition flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Actualizar Datos</span>
+          </button>
+          <button id="btn-toggle-bot" onclick="triggerLiveAction('TOGGLE_BOT')" class="w-full touch-target h-10 sm:h-11 px-4 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer">
+            Pausar Bot
+          </button>
         </div>
 
         <!-- CONTROLES DE EMERGENCIA EN ROJO CLARO INSTITUCIONAL (CONFIRMACIÓN 2 PASOS) -->
