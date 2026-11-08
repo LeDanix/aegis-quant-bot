@@ -5,6 +5,40 @@ El formato sigue las directrices de [Keep a Changelog](https://keepachangelog.co
 
 ---
 
+## [0.9.2] — 2026-11-08
+
+### Telegram Bot API Integration & Dual Notification Architecture
+* **Direct Telegram Bot API Integration (`aegis_quant/live/multi_channel_notifier.py`):**
+  - Native HTTPS dispatch with HTML message formatting support.
+  - Multi-topic supergroup routing via `message_thread_id` (Topic ID `4` for `AQ Trading Bot`).
+  - Independent live connection test endpoint (`/api/live/action/TEST_TELEGRAM`).
+* **Interactive UI Notification Switcher (`web_app/index.html`, `web_app/static/app.js`):**
+  - Accordion switcher supporting hot-swapping between Signal Messenger (CallMeBot) and Telegram Bot API.
+  - Inert state persistence: unselected channel configuration is preserved in `data/bot_live_config.json` without data loss.
+
+### Institutional Minimalist Front-End Redesign
+* **Strict No-Emoji Policy:**
+  - Complete removal of emojis across buttons, headers, cards, navigation tabs, and status badges.
+* **Concise UI Copy:**
+  - Elimination of conversational subtitles and educational paragraphs below input fields.
+  - Minimalist monospace status badges (`Activo` / `Inactivo`).
+* **Assistant & Visual Governance (`GEMINI.md`):**
+  - Added Section 5 defining institutional aesthetic standards (Bloomberg/TWS style) and strict separation of UI and documentation.
+
+### Documentation & Operational Guides
+* **Comprehensive Update of `docs/MANUAL_DE_USO.md`:**
+  - Fully updated with dual notification setup, Telegram `@BotFather` configuration, and topic threads.
+  - In-depth documentation of the Daily AI Auditor (`scripts/audit_ai_daily.py` at 21:56 CET via `agy -p`).
+  - Sensitive credential masking (`••••`) and anti-secrets pre-commit guard details.
+  - PEP 621 packaging guidelines and reorganized `scripts/` directory structure.
+
+### CI/CD Pipeline & Automated Release Workflows
+* **GitHub Actions Workflows (`.github/workflows/`):**
+  - Added `ci.yml`: Multi-version Python test matrix (3.11 & 3.12), Ruff lint/format checks, and automated repository secrets scan.
+  - Added `release.yml`: Automated GitHub release publisher triggered on semantic version tags (`v*.*.*`).
+
+---
+
 ## [0.9.1] — 2026-11-08
 
 ### 🧹 Reorganización Estructural y Limpieza de Raíz

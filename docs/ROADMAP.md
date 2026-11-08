@@ -4,18 +4,19 @@ Plan estratégico de transición desde la fase de simulación hasta la operativa
 
 ```mermaid
 flowchart LR
-    A["v0.9.1 (Hoy)\nRefactor & Beta\nPaper Trading IBKR"] --> B["v0.9.5 (en 2 semanas)\nValidación en Sombra\n0 Discrepancias"]
+    A["v0.9.2 (Hoy)\nTelegram, CI/CD & UI\nPaper Trading IBKR"] --> B["v0.9.5 (en 2 semanas)\nValidación en Sombra\n0 Discrepancias"]
     B --> C["v1.0.0 (en 1 mes)\nDinero Real\nProducción IBKR Live"]
 ```
 
 ---
 
-## 🎯 Hito 1: v0.9.0 / v0.9.1 — Beta Institucional y Refactor Estructural (Alcanzado · 2026-11-08)
+## 🎯 Hito 1: v0.9.0 / v0.9.1 / v0.9.2 — Beta Institucional, Telegram, CI/CD y Refactor (Alcanzado · 2026-11-08)
 * [x] **Conexión IBKR Paper Trading:** Pasarela operativa mediante contenedor Docker `aegis-ib-gateway` en puerto 4002.
 * [x] **Enrutamiento SMART:** Mitigación del Error 10311 y compatibilidad con negociación nocturna UCITS.
-* [x] **Auditoría Diaria con IA (21:56 CET):** Razonamiento automatizado con `agy -p` y alertas a Signal.
-* [x] **Interfaz Web Institucional:** Panel responsive adaptado a PC y móvil con ECharts y módulo fiscal AEAT.
-* [x] **Infraestructura GitHub:** CI/CD automatizado, reglas de contribución y gestión de incidencias.
+* [x] **Auditoría Diaria con IA (21:56 CET):** Razonamiento automatizado con `agy -p` y alertas a Signal/Telegram.
+* [x] **Integración Multicanal Telegram & Signal (v0.9.2):** Bot API con soporte de Topics y selector interactivo con persistencia inerte.
+* [x] **Rediseño Sobrio e Institucional (v0.9.2):** Cero emojis y directrices de UI fijadas en `GEMINI.md`.
+* [x] **Infraestructura GitHub & CI/CD Automatizado (v0.9.2):** Workflows de GitHub Actions (`ci.yml`, `release.yml`), reglas de contribución y gestión de incidencias.
 * [x] **Arquitectura y Limpieza Institucional (v0.9.1):** Reubicación de scripts en `scripts/`, unificación PEP 621 en `pyproject.toml` y eliminación de artefactos estáticos obsoletos.
 
 ---

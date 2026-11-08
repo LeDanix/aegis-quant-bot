@@ -1,6 +1,6 @@
 [project]
 name = "aegis-quant"
-version = "0.9.1"
+version = "0.9.2"
 description = "Institutional-grade Quantitative Trading Engine (Mode 3 Multi-Engine + VTS Volatility Regime Filtering)"
 readme = "README.md"
 requires-python = ">=3.10"
