@@ -16,9 +16,12 @@ Este documento describe la arquitectura, el funcionamiento de cada una de las pa
 6. [Sección 5: Sistema (Diagnóstico, Motores y Consola)](#6-sección-5-sistema-diagnóstico-motores-y-consola)
 7. [Panel Superior de Configuración](#7-panel-superior-de-configuración)
 8. [Preguntas Frecuentes y Dudas Clave](#8-preguntas-frecuentes-y-dudas-clave)
-   - [¿Por qué aparece una pérdida de -62,51 € si hice reset a $10.000?](#a-por-qué-aparece-una-pérdida-de--6251--si-hice-reset-a-10000)
-   - [¿Operamos en Dólares ($) o en Euros (€) en la realidad?](#b-operamos-en-dólares--o-en-euros--en-la-realidad)
-   - [¿Qué ocurre si pulso sincronizar fuera de la hora de mercado?](#c-qué-ocurre-si-pulso-sincronizar-fuera-de-la-hora-de-mercado)
+   - [A. ¿Por qué aparece una pérdida de -62,51 € si hice reset a $10.000?](#a-por-qué-aparece-una-pérdida-de--6251--si-hice-reset-a-10000)
+   - [B. ¿Operamos en Dólares ($) o en Euros (€) en la realidad?](#b-operamos-en-dólares--o-en-euros--en-la-realidad)
+   - [C. ¿Qué ocurre si pulso sincronizar fuera de la hora de mercado?](#c-qué-ocurre-si-pulso-sincronizar-fuera-de-la-hora-de-mercado)
+   - [D. ¿Dónde se guardan las credenciales y cómo están blindadas frente a GitHub?](#d-dónde-se-guardan-las-credenciales-y-cómo-están-blindadas-frente-a-github)
+   - [E. Auditoría Diaria Inteligente con IA (21:56 CET)](#e-auditoría-diaria-inteligente-con-ia-2156-cet)
+   - [F. Estructura de Scripts CLI y Gestión Canónica con pyproject.toml](#f-estructura-de-scripts-cli-y-gestión-canónica-con-pyprojecttoml)
 
 ---
 
@@ -235,15 +238,28 @@ Permite activar o desactivar individualmente cualquiera de los 6 motores.
 ## 7. Panel Superior de Configuración
 
 Accesible desde el botón **"Configuración"** en la barra superior:
-1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Interactive Brokers Paper (:4002 · UCITS EUR)` o `Interactive Brokers Real (:4001 · UCITS EUR)`. Las credenciales de IBKR residen exclusivamente en `deploy/ib-gateway/.env.ibgateway` (`chmod 600`), aisladas de la web y de Git.
+1. **Proveedor de Ejecución:** Selección entre `Simulador Paper Local`, `Interactive Brokers Paper (:4002 · UCITS EUR)` o `Interactive Brokers Real (:4001 · UCITS EUR)`. Las credenciales de IBKR residen exclusivamente en `deploy/ib-gateway/.env.ibgateway` (`chmod 600`), aisladas de la web y de Git. Admite enrutamiento inteligente (`SMART`) para ejecución óptima de ETFs UCITS en parqués europeos (Tradegate, XETRA, etc.).
 2. **Modo de Operación:**
    - `100% Automático`: El bot envía las órdenes al bróker automáticamente a las 21:55 CET.
-   - `Modo Copiloto`: El bot genera la propuesta a las 21:55 CET, te envía una alerta por Signal y muestra un banner en la pantalla de Inicio para que apruebes las órdenes con un clic antes de enviarlas.
+   - `Modo Copiloto`: El bot genera la propuesta a las 21:55 CET, te envía una alerta por el canal activo (Signal o Telegram) y muestra un banner en la pantalla de Inicio para que apruebes las órdenes con un clic antes de enviarlas.
 3. **Capital Asignado ($ / €):**
    - En Paper Trading define el saldo virtual de partida ($10.000).
    - En Trading Real fija el techo nocional máximo sobre el que el bot calculará los porcentajes de asignación (por ejemplo, si tienes 40.000 € en IBKR pero solo quieres destinar 15.000 € al bot).
 4. **Parámetros de Riesgo:** Riesgo por operación (2.5%), límite de motores rápidos (55%), límite de motores CTA (40%), cortafuegos diario (-8%) y hora programada (21:55 CET).
-5. **Notificaciones Móviles (Signal Messenger):** Configuración de número de teléfono y API Key de CallMeBot para recibir avisos de compras, ventas y cierres directamente en Signal. Telegram ha sido completamente retirado para simplificar la infraestructura.
+5. **Arquitectura Dual de Notificaciones (Signal Messenger vs Telegram Bot API):**
+   Aegis-Quant implementa un sistema multicanal desacoplado con conmutación en caliente mediante acordeón interactivo en la interfaz web:
+   - **Exclusión mutua con persistencia inerte:** Solo un canal puede estar marcado como **Activo** simultáneamente (`active_channel: SIGNAL | TELEGRAM`). Sin embargo, los parámetros de ambos canales se almacenan y preservan íntegramente en `data/bot_live_config.json`. Al alternar entre ellos, la configuración del canal no seleccionado permanece guardada en estado inerte, lista para reactivarse con un simple clic sin tener que reintroducir credenciales.
+   - **Canal 1: Signal Messenger (vía CallMeBot):**
+     - Destinatario: Número de teléfono en formato internacional (`+34...`) o UUID de Signal.
+     - URL Pasarela: Endpoint HTTP de la pasarela CallMeBot (`https://api.callmebot.com/signal/send.php`).
+     - API Key: Clave personal de autorización de CallMeBot.
+     - Botón **"Probar Signal"**: Realiza un envío inmediato de prueba para verificar la entrega sin alterar el estado guardado.
+   - **Canal 2: Telegram Bot API (Conexión Directa HTTPS con soporte para Topics):**
+     - Bot Token: Token de autenticación emitido por `@BotFather` para el bot del servidor.
+     - Chat / Supergroup ID: Identificador del chat privado o supergrupo (ej. identificadores de supergrupo con prefijo `-100...`).
+     - Topic Thread ID (Opcional): Permite canalizar las notificaciones directamente a un hilo temático específico dentro de un supergrupo organizado por foros (por ejemplo, Topic ID `4` para el topic dedicado a *AQ Trading Bot* dentro del centro de control del servidor).
+     - Formato enriquecido: Mensajería con formato HTML semántico nativo para cotizaciones, tablas de rebalanceo y avisos de auditoría.
+     - Botón **"Probar Telegram"**: Envía un mensaje de prueba al chat/topic configurado con respuesta instantánea de verificación en el panel.
 
 ---
 
@@ -273,13 +289,51 @@ Si deseas reiniciar también el libro contable de simulación a cero absoluto pa
 
 El algoritmo de generación de alfa de Aegis-Quant está matemáticamente calibrado para evaluar entradas y tomas de beneficio sobre los precios de cierre diarios (**Reloj 1: 15:55 NY / 21:55 CET**), mientras que la protección ante caídas súbitas ya la ejecuta automáticamente el **Reloj 2 (Centinela Silencioso de Stops cada 15 minutos, 09:45–15:40 NY)**.
 - Si fuerzas un rebalanceo completo a las 12:00 del mediodía o con Wall Street cerrado, los precios intradía pueden inducir compras prematuras antes de que termine la capitulación institucional, y además los spreads en Tradegate son más amplios fuera del solapamiento con EE. UU.
-- Por esta razón, el botón de la pantalla de Inicio está configurado como **"Actualizar Datos"** (solo lectura de cotizaciones y saldos, sin riesgo de lanzar órdenes), y las alertas `🟢/🔴 OPERACIÓN CERRADA` en Signal se emiten automáticamente cada vez que el Reloj 1 o el Centinela cierran una operativa.
+- Por esta razón, el botón de la pantalla de Inicio está configurado como **"Actualizar Datos"** (solo lectura de cotizaciones y saldos, sin riesgo de lanzar órdenes), y las alertas en Signal/Telegram se emiten automáticamente cada vez que el Reloj 1 o el Centinela cierran una operativa.
 - El botón de rebalanceo manual se encuentra protegido en la sección **Sistema** bajo confirmación expresa, reservado únicamente para situaciones en las que el servidor haya estado apagado a las 21:55 CET y necesites forzar la ejecución al reanudarlo.
 
 ### D. ¿Dónde se guardan las credenciales y cómo están blindadas frente a GitHub?
 
 Para no perder nunca de vista dónde residen las claves sin comprometer la seguridad:
-1. **Ubicación única local:** Todas las credenciales editables desde la web (`mobile_phone`, `signal_apikey`) se guardan exclusivamente en `data/bot_live_config.json` con permisos restringidos `-rw-------` (`0600`), ignorado en `.gitignore` y excluido del índice de Git.
-2. **Enmascarado automático en la Web (`••••`):** Los endpoints `/api/live/status` y `/api/live/config` enmascaran cualquier clave sensible (mostrando solo los últimos 2–4 caracteres para confirmar que está cargada). Si guardas otros ajustes en la web sin tocar los campos `••••`, el servidor conserva intactas las claves reales en disco.
-3. **Candado Anti-Secretos en cada commit (`aegis_quant/live/secret_guard.py`):** Configurado en `.pre-commit-config.yaml`, inspecciona automáticamente cada `git commit` y aborta la operación si detecta archivos en vivo (`bot_live_config.json`, `.env`, `ibc*.ini`), plantillas JSON con claves rellenas, tokens de API/GitHub o cualquier valor secreto activo de tu configuración local.
+1. **Ubicación única local:** Todas las credenciales editables desde la web (`mobile_phone`, `signal_apikey`, `telegram_bot_token`, `telegram_chat_id`, `telegram_thread_id`) se guardan exclusivamente en `data/bot_live_config.json` con permisos restringidos `-rw-------` (`0600`), ignorado en `.gitignore` y excluido del índice de Git.
+2. **Enmascarado automático en la Web (`••••`):** Los endpoints `/api/live/status` y `/api/live/config` enmascaran cualquier clave sensible (mostrando solo los últimos caracteres para confirmar que está cargada). Si guardas otros ajustes en la web sin tocar los campos `••••`, el servidor conserva intactas las claves reales en disco.
+3. **Candado Anti-Secretos en cada commit (`aegis_quant/live/secret_guard.py`):** Configurado en `.pre-commit-config.yaml` y en los flujos de CI/CD de GitHub Actions (`ci.yml`), inspecciona automáticamente cada `git commit` y aborta la operación si detecta archivos en vivo (`bot_live_config.json`, `.env`, `deploy/ib-gateway/.env.ibgateway`, `ibc*.ini`), plantillas JSON con claves rellenas, tokens de API/Telegram/Signal/GitHub o cualquier valor secreto activo de tu configuración local.
 4. **Interactive Brokers (`IBKR`):** Las credenciales de acceso y 2FA (`IBKey`) nunca se escriben en `bot_live_config.json`; se autentican localmente en **IB Gateway** y el bot se conecta únicamente por socket interno (`127.0.0.1`).
+
+### E. Auditoría Diaria Inteligente con IA (21:56 CET)
+
+Para garantizar la integridad operativa absoluta entre el modelo matemático y la ejecución en el bróker, Aegis-Quant incorpora una rutina de auditoría post-mercado asistida por Inteligencia Artificial:
+1. **Disparo Automático:** Se ejecuta de forma programada vía cron diario a las **21:56 CET** (exactamente un minuto después del escaneo y rebalanceo de cierre de las 21:55 CET) mediante el script `scripts/audit_ai_daily.py`.
+2. **Motor de Razonamiento Desasistido (`agy -p`):** Invoca el CLI de Antigravity AI en modo no interactivo (`agy -p`), aprovechando modelos de lenguaje avanzados (Gemini Pro/Ultra) para auditar holísticamente:
+   - **Conciliación de Órdenes:** Comprueba que las señales emitidas a las 21:55 coincidan con las ejecuciones registradas en el bróker o simulador.
+   - **Consistencia de Custodia y Saldos:** Verifica que las posiciones abiertas y el efectivo en `bot_live_state.json` cuadren matemáticamente con el histórico inmutable del ledger (`ledger_paper_trades.jsonl`).
+   - **Supervisión del Centinela Intradía:** Examina los registros del Reloj 2 en busca de salidas de emergencia o anomalías de volatilidad.
+   - **Cumplimiento de Restricciones de Riesgo:** Confirma que no se haya violado el cortafuegos de drawdown ni los techos de asignación por motor Meta-Kelly.
+3. **Difusión de Alertas:**
+   - Si la auditoría concluye sin incidencias, registra un resumen sintético en el log del sistema y emite confirmación informativa.
+   - Si detecta cualquier discrepancia de custodia, orden fallida o divergencia contable, genera de inmediato un informe detallado con nivel de severidad crítica y dispara una notificación urgente al operador a través del canal activo configurado (Signal o Telegram).
+
+### F. Estructura de Scripts CLI y Gestión Canónica con pyproject.toml
+
+A partir de la versión v0.9.1, el proyecto implementa un empaquetado profesional y una jerarquía de archivos estricta:
+1. **Gestión Canónica de Dependencias (`pyproject.toml`):**
+   - Se ha eliminado el fichero tradicional `requirements.txt` en cumplimiento del estándar moderno **PEP 621**.
+   - Todas las dependencias principales (`numpy`, `pandas`, `fastapi`, `uvicorn`, `ib-async`, etc.) y las de desarrollo (`pytest`, `pytest-cov`, `ruff`) están centralizadas en `pyproject.toml`.
+   - La instalación canónica se realiza mediante:
+     ```bash
+     pip install -e .          # Instalación de producción
+     pip install -e ".[dev]"    # Instalación de desarrollo con tests y linters
+     ```
+   - Dependabot mantiene actualizadas automáticamente las versiones en `pyproject.toml` mediante Pull Requests periódicas.
+2. **Directorio de Scripts CLI (`scripts/`):**
+   Todos los ejecutables de soporte y mantenimiento se encuentran organizados en la carpeta `scripts/`, resolviendo la ruta raíz del repositorio de forma canónica (`BASE_DIR`):
+   - `scripts/daily_scanner.py`: Ejecución manual o programada del escaneo y rebalanceo diario.
+   - `scripts/main_backtest.py`: Motor de simulación cuantitativa e histórica (2007–2026).
+   - `scripts/build_dashboard.py`: Compilador de artefactos y métricas para la interfaz web.
+   - `scripts/audit_ai_daily.py`: Script de auditoría diaria con IA de las 21:56 CET.
+   - `scripts/install_cron.sh`: Instalador de las tareas programadas crontab en el servidor Linux.
+   - `scripts/migrate_paper_ledger.py`: Utilidad de migración y validación del libro contable.
+3. **Lanzador de Escritorio (`iniciar_web.bat`):**
+   Ubicado en la raíz del repositorio para permitir el arranque inmediato del dashboard web en entornos Windows con un simple doble clic, invocando el entorno virtual y arrancando Uvicorn en el puerto 8085.
+4. **Documentación Centralizada (`docs/`):**
+   Toda la documentación técnica, guías de usuario y planes de evolución residen en `docs/` (`MANUAL_DE_USO.md`, `ROADMAP.md`), manteniendo la raíz del repositorio despejada y estructurada.

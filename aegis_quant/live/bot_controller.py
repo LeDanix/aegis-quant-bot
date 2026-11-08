@@ -563,7 +563,7 @@ class LiveBotController:
                 elif sym in today_rejected_symbols:
                     ot["unadopted"] = True
                     ot["unadopted_reason"] = (
-                        "Orden rechazada o cancelada por el bróker hoy. " "Cartera protegida 100% en liquidez."
+                        "Orden rechazada o cancelada por el bróker hoy. Cartera protegida 100% en liquidez."
                     )
                     unadopted_symbols.add(sym)
                 else:
@@ -1442,7 +1442,7 @@ class LiveBotController:
         notifier = MultiChannelNotifier(cfg)
         thread_info = f" (Hilo Topic: {notifier.telegram.thread_id})" if notifier.telegram.thread_id else ""
         ok, msg = notifier.telegram.send_message(
-            f"🧪 <b>Aegis-Quant</b>: Prueba de conexión con Telegram completada con éxito{thread_info}.\n"
+            f"<b>Aegis-Quant</b>: Prueba de conexión con Telegram completada con éxito{thread_info}.\n"
             "• Alertas operativas, escaneos y auditoría IA listas para emitirse en este canal."
         )
         self.store.append_log(f"Telegram notification test: {msg}", "SUCCESS" if ok else "WARN")

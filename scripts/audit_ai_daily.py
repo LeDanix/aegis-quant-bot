@@ -164,13 +164,13 @@ Analiza la siguiente telemetría real del bot y del bróker:
 ---
 TELEMETRÍA EN VIVO:
 • Hora último escaneo: {last_scan}
-• Régimen macro / VTS: {tactical.get('regime')} (Ratio VTS: {tactical.get('vts_ratio')}, Estado: {tactical.get('vts_state')})
-• Señales tácticas hoy: {json.dumps(tactical.get('signals_today', []), ensure_ascii=False)}
+• Régimen macro / VTS: {tactical.get("regime")} (Ratio VTS: {tactical.get("vts_ratio")}, Estado: {tactical.get("vts_state")})
+• Señales tácticas hoy: {json.dumps(tactical.get("signals_today", []), ensure_ascii=False)}
 • Órdenes recientes: {json.dumps(orders[:5], ensure_ascii=False)}
 • Órdenes rechazadas activas: {json.dumps(last_rejected, ensure_ascii=False)}
 • Custodia física en bróker (IBKR): {json.dumps(positions, ensure_ascii=False)}
-• Balances cuenta: Total Equity: {acct.get('total_equity_usd')} €, Cash: {acct.get('cash_usd')} €
-• Conexión IBKR: {conn.get('message')} (OK: {conn.get('ok')})
+• Balances cuenta: Total Equity: {acct.get("total_equity_usd")} €, Cash: {acct.get("cash_usd")} €
+• Conexión IBKR: {conn.get("message")} (OK: {conn.get("ok")})
 
 LOGS RECIENTES DE JOURNALCTL (Últimos 15 min):
 {logs_text}
@@ -205,7 +205,7 @@ Estructura OBLIGATORIA:
     # 3. Guardar en log histórico de auditorías
     log_file = os.path.join(BASE_DIR, "data", "audit_ai.log")
     with open(log_file, "a", encoding="utf-8") as f:
-        f.write(f"\n{'='*70}\n[{now_str}] INFORME DE AUDITORÍA POST-CIERRE\n{'='*70}\n")
+        f.write(f"\n{'=' * 70}\n[{now_str}] INFORME DE AUDITORÍA POST-CIERRE\n{'=' * 70}\n")
         f.write(verdict_text + "\n")
 
     print("\n--- INFORME GENERADO ---")
