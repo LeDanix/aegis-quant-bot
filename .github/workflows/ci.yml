@@ -1,0 +1,86 @@
+name: Aegis-Quant CI
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+    branches: [ master, main ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Pytest Suite
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" pytest-cov
+
+      - name: Run Pytest
+        run: |
+          pytest tests/ -v --durations=10
+
+  lint-and-format:
+    name: Code Quality & Linting (Ruff)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ruff
+        run: pip install ruff
+
+      - name: Check Ruff Lint
+        run: ruff check .
+
+      - name: Check Ruff Format
+        run: ruff format --check .
+
+  security-guard:
+    name: Anti-Secrets & Financial Safety Guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify No Sensitive Env Files Committed
+        run: |
+          FORBIDDEN_FILES=(
+            "deploy/ib-gateway/.env.ibgateway"
+            ".env"
+            "data/live_config.json"
+            "data/bot_live_config.json"
+          )
+          for file in "${FORBIDDEN_FILES[@]}"; do
+            if git ls-files --error-unmatch "$file" 2>/dev/null; then
+              echo "::error::Confidential file tracked in Git: $file"
+              exit 1
+            fi
+          done
+          echo "No confidential files tracked in repository."
