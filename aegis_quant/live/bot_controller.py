@@ -1434,7 +1434,18 @@ class LiveBotController:
         ok, msg = notifier.signal.send_message(
             "Aegis-Quant Signal Alert: Connection verified successfully. Real-time trading updates active."
         )
-        self.store.append_log(f"Signal notification test: {msg}", "INFO" if ok else "WARN")
+        self.store.append_log(f"Signal notification test: {msg}", "SUCCESS" if ok else "WARN")
+        return {"ok": ok, "message": msg}
+
+    def _action_test_telegram(self) -> dict[str, Any]:
+        cfg = self.store.get_config()
+        notifier = MultiChannelNotifier(cfg)
+        thread_info = f" (Hilo Topic: {notifier.telegram.thread_id})" if notifier.telegram.thread_id else ""
+        ok, msg = notifier.telegram.send_message(
+            f"🧪 <b>Aegis-Quant</b>: Prueba de conexión con Telegram completada con éxito{thread_info}.\n"
+            "• Alertas operativas, escaneos y auditoría IA listas para emitirse en este canal."
+        )
+        self.store.append_log(f"Telegram notification test: {msg}", "SUCCESS" if ok else "WARN")
         return {"ok": ok, "message": msg}
 
     def _action_test_notification(self) -> dict[str, Any]:
@@ -1444,7 +1455,9 @@ class LiveBotController:
         state = self.store.get_state()
         sample_msg = self._build_notification_message("Prueba de Notificación Móvil", [], pulse, state)
         ok, msg = notifier.notify(sample_msg)
-        self.store.append_log(f"Mobile notification test: {msg}", "INFO" if ok else "WARN")
+        self.store.append_log(
+            f"Mobile notification test ({notifier.active_channel}): {msg}", "SUCCESS" if ok else "WARN"
+        )
         return {"ok": ok, "message": msg}
 
     def _action_test_ibkr_connection(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1477,6 +1490,7 @@ class LiveBotController:
             "PANIC_CLOSE_ALL": lambda _: self._action_panic_close_all(),
             "RESET_ACCOUNT": lambda _: self._action_reset_account(),
             "TEST_SIGNAL": lambda _: self._action_test_signal(),
+            "TEST_TELEGRAM": lambda _: self._action_test_telegram(),
             "TEST_NOTIFICATION": lambda _: self._action_test_notification(),
             "TEST_IBKR_CONNECTION": self._action_test_ibkr_connection,
             "TEST_IBKR_CONTRACTS": self._action_test_ibkr_contracts,

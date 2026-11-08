@@ -1998,44 +1998,106 @@
         </div>
       </div>
 
-      <!-- SECCIÓN 3: ALERTAS MÓVILES EXCLUSIVAS VÍA SIGNAL -->
+      <!-- SECCIÓN 3: CANAL DE NOTIFICACIONES MÓVILES (SIGNAL / TELEGRAM) -->
       <div class="space-y-4 pt-3 border-t border-slate-100 dark:border-slate-800">
         <div>
-          <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">3. Notificaciones Móviles (Signal)</h3>
-          <p class="text-slate-500 dark:text-slate-400 mt-0.5">Recepción de reportes diarios de cierre, órdenes ejecutadas y avisos de riesgo mediante Signal Messenger.</p>
+          <h3 class="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">3. Notificaciones Móviles</h3>
+          <p class="text-slate-500 dark:text-slate-400 mt-0.5">Elige el canal activo para recibir el escaneo diario de las 21:55, alertas de stop y auditorías IA. Puedes rellenar los datos de ambos canales; el no seleccionado permanecerá guardado e inerte.</p>
         </div>
 
-        <div class="p-3 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-          <label for="cfg-mobile-phone" class="block text-slate-700 dark:text-slate-200 font-semibold mb-1">Teléfono / UUID Destinatario</label>
-          <input type="tel" id="cfg-mobile-phone" autocomplete="off" spellcheck="false" placeholder="+34600000000" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-sm" />
-          <p class="text-[11px] text-slate-400 mt-1">Formato internacional (+34...) o UUID de Signal. Se muestra protegido (••••) una vez guardado.</p>
-        </div>
+        <input type="hidden" id="cfg-notify-channel" value="SIGNAL" />
 
-        <!-- Signal -->
-        <div class="p-4 rounded-md border border-brand-200 dark:border-brand-800 bg-brand-50/50 dark:bg-slate-800 space-y-3">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-brand-600"></span>
-              <h4 class="font-bold text-brand-900 dark:text-brand-200 text-xs uppercase tracking-wide">Signal Messenger (CallMeBot)</h4>
+        <!-- Selector de Canal Activo / Tarjetas Acordeón -->
+        <div class="space-y-3">
+          <!-- CANAL 1: SIGNAL MESSENGER -->
+          <div id="card-channel-signal" class="rounded-md border transition-all duration-200">
+            <!-- Header (Click activa/despliega Signal) -->
+            <div onclick="selectNotificationChannel('SIGNAL')" class="p-3 cursor-pointer flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-t-md select-none">
+              <div class="flex items-center gap-2.5">
+                <span id="radio-dot-signal" class="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-slate-400">
+                  <span id="radio-inner-signal" class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
+                </span>
+                <span class="text-base">💬</span>
+                <div>
+                  <h4 class="font-bold text-slate-900 dark:text-slate-100 text-xs uppercase tracking-wide">Signal Messenger (CallMeBot)</h4>
+                  <p class="text-[11px] text-slate-400">Pasarela personal mediante HTTP REST API</p>
+                </div>
+              </div>
+              <span id="badge-signal-status" class="px-2 py-0.5 rounded text-[10px] font-semibold"></span>
             </div>
-            <span class="text-[11px] text-brand-800 dark:text-brand-300 font-medium">Canal Activo</span>
+
+            <!-- Cajón Desplegable Signal -->
+            <div id="drawer-channel-signal" class="p-3 pt-2 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
+              <div>
+                <label for="cfg-mobile-phone" class="block text-slate-700 dark:text-slate-200 font-semibold mb-1 text-xs">Teléfono / UUID Destinatario</label>
+                <input type="tel" id="cfg-mobile-phone" autocomplete="off" spellcheck="false" placeholder="+34600000000" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                <p class="text-[11px] text-slate-400 mt-0.5">Formato internacional (+34...) o UUID de Signal. Protegido (••••) al guardar.</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="cfg-sig-url" class="block text-slate-600 dark:text-slate-300 font-medium mb-1 text-xs">URL Pasarela Signal</label>
+                  <input type="text" id="cfg-sig-url" placeholder="https://api.callmebot.com/signal/send.php" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                </div>
+                <div>
+                  <label for="cfg-sig-apikey" class="block text-slate-600 dark:text-slate-300 font-medium mb-1 text-xs">API Key CallMeBot</label>
+                  <input type="text" id="cfg-sig-apikey" autocomplete="off" spellcheck="false" placeholder="123456" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <div id="signal-test-feedback" class="text-xs font-semibold hidden"></div>
+                <button onclick="triggerLiveAction('TEST_SIGNAL')" type="button" class="touch-target ml-auto px-3.5 py-1.5 rounded-md bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition">
+                  Probar Alerta Signal
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label for="cfg-sig-url" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">URL Pasarela Signal</label>
-              <input type="text" id="cfg-sig-url" placeholder="https://api.callmebot.com/signal/send.php" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+          <!-- CANAL 2: TELEGRAM BOT API & TOPICS -->
+          <div id="card-channel-telegram" class="rounded-md border transition-all duration-200">
+            <!-- Header (Click activa/despliega Telegram) -->
+            <div onclick="selectNotificationChannel('TELEGRAM')" class="p-3 cursor-pointer flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-t-md select-none">
+              <div class="flex items-center gap-2.5">
+                <span id="radio-dot-telegram" class="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-slate-400">
+                  <span id="radio-inner-telegram" class="w-1.5 h-1.5 rounded-full bg-transparent"></span>
+                </span>
+                <span class="text-base">✈️</span>
+                <div>
+                  <h4 class="font-bold text-slate-900 dark:text-slate-100 text-xs uppercase tracking-wide">Telegram (Bot API + Temas)</h4>
+                  <p class="text-[11px] text-slate-400">Canal oficial directo con formato HTML y soporte para hilos (Topics)</p>
+                </div>
+              </div>
+              <span id="badge-telegram-status" class="px-2 py-0.5 rounded text-[10px] font-semibold"></span>
             </div>
-            <div>
-              <label for="cfg-sig-apikey" class="block text-slate-600 dark:text-slate-300 font-medium mb-1">API Key CallMeBot</label>
-              <input type="text" id="cfg-sig-apikey" autocomplete="off" spellcheck="false" placeholder="123456" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
-            </div>
-          </div>
 
-          <div class="flex justify-end pt-1">
-            <button onclick="triggerLiveAction('TEST_SIGNAL')" type="button" class="touch-target px-3.5 py-2 sm:py-1.5 rounded-md bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs transition">
-              Probar Alerta Signal
-            </button>
+            <!-- Cajón Desplegable Telegram -->
+            <div id="drawer-channel-telegram" class="p-3 pt-2 border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 space-y-3">
+              <div>
+                <label for="cfg-tg-token" class="block text-slate-700 dark:text-slate-200 font-semibold mb-1 text-xs">Token del Bot (Telegram Bot API)</label>
+                <input type="text" id="cfg-tg-token" autocomplete="off" spellcheck="false" placeholder="1234567890:ABC-DEF1234ghIkl-zyx57W2v1u123ew11" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-3 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                <p class="text-[11px] text-slate-400 mt-0.5">Token emitido por @BotFather para el bot del servidor. Protegido (••••) al guardar.</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="cfg-tg-chat-id" class="block text-slate-600 dark:text-slate-300 font-medium mb-1 text-xs">ID Chat / Supergrupo</label>
+                  <input type="text" id="cfg-tg-chat-id" autocomplete="off" spellcheck="false" placeholder="-1001234567890" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                </div>
+                <div>
+                  <label for="cfg-tg-thread-id" class="block text-slate-600 dark:text-slate-300 font-medium mb-1 text-xs">ID del Tema / Topic (Opcional)</label>
+                  <input type="text" id="cfg-tg-thread-id" placeholder="4" class="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md px-2.5 py-1.5 text-slate-900 dark:text-slate-100 font-mono text-xs" />
+                  <p class="text-[10px] text-slate-400 mt-0.5">ID <code>4</code> para dirigir al hilo 📈 <b>AQ Trading Bot</b></p>
+                </div>
+              </div>
+
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <div id="telegram-test-feedback" class="text-xs font-semibold hidden"></div>
+                <button onclick="triggerLiveAction('TEST_TELEGRAM')" type="button" class="touch-target ml-auto px-3.5 py-1.5 rounded-md bg-cyan-700 hover:bg-cyan-800 text-white font-semibold text-xs transition">
+                  Probar Alerta Telegram
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

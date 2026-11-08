@@ -1,11 +1,12 @@
 """
 Object-Oriented Mobile Notification Service (aegis_quant/live/notifier_service.py).
-Dedicated to Signal Messenger:
-  - Direct HTTP via CallMeBot Signal Gateway (free personal API)
-  - Local Docker signal-cli-rest-api daemon (e.g. http://127.0.0.1:8085/v2/send)
+Supports dual notification channels (Signal Messenger & Telegram Bot API):
+  - Signal: Direct HTTP via CallMeBot Gateway or local signal-cli container.
+  - Telegram: Official Bot API with native HTML formatting and Supergroup Topics (message_thread_id).
 """
 
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
@@ -40,7 +41,16 @@ class SignalRestNotifier(BaseNotifier):
             return False, "Signal no configurado (falta número de teléfono o apikey/URL de pasarela)."
 
         # Strip basic HTML tags for plain Signal formatting
-        clean_text = text.replace("<b>", "").replace("</b>", "").replace("<code>", "").replace("</code>", "")
+        clean_text = (
+            text.replace("<b>", "")
+            .replace("</b>", "")
+            .replace("<code>", "")
+            .replace("</code>", "")
+            .replace("<i>", "")
+            .replace("</i>", "")
+            .replace("<pre>", "")
+            .replace("</pre>", "")
+        )
 
         try:
             target_url = self.api_url or "https://api.callmebot.com/signal/send.php"
@@ -82,19 +92,94 @@ class SignalRestNotifier(BaseNotifier):
             return False, f"Signal gateway error: {exc}"
 
 
+class TelegramNotifier(BaseNotifier):
+    """
+    Client for Telegram Bot API:
+      - Direct official API: https://api.telegram.org/bot<token>/sendMessage
+      - Full native HTML support (<b>, <i>, <code>, <pre>, emojis).
+      - Supports Supergroup Topics / Forum Hilos via `message_thread_id`.
+    """
+
+    def __init__(self, bot_token: str, chat_id: str, thread_id: str = ""):
+        self.bot_token = (bot_token or "").strip()
+        self.chat_id = (chat_id or "").strip()
+        self.thread_id = (str(thread_id) if thread_id is not None else "").strip()
+
+    def is_configured(self) -> bool:
+        return bool(self.bot_token and self.chat_id)
+
+    def send_message(self, text: str) -> tuple[bool, str]:
+        if not self.is_configured():
+            return False, "Telegram no configurado (falta bot_token o chat_id)."
+
+        url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+        payload: dict[str, Any] = {
+            "chat_id": self.chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if self.thread_id:
+            try:
+                payload["message_thread_id"] = int(self.thread_id)
+            except (ValueError, TypeError):
+                pass
+
+        try:
+            data = json.dumps(payload).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=data,
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": "AegisQuant/1.0",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8"))
+                if resp_data.get("ok"):
+                    return True, "Telegram: Mensaje entregado con éxito."
+                desc = resp_data.get("description", "Error desconocido")
+                return False, f"Telegram API error: {desc}"
+        except urllib.error.HTTPError as http_err:
+            try:
+                err_body = json.loads(http_err.read().decode("utf-8"))
+                desc = err_body.get("description", str(http_err))
+                return False, f"Telegram HTTP {http_err.code}: {desc}"
+            except Exception:
+                return False, f"Telegram HTTP {http_err.code}: {http_err.reason}"
+        except Exception as exc:
+            return False, f"Fallo al enviar a Telegram: {exc}"
+
+
 class MultiChannelNotifier:
-    """Dispatches notifications across configured active channels (Signal Messenger)."""
+    """Dispatches notifications across configured active channels (Signal or Telegram)."""
 
     def __init__(self, config: dict[str, Any]):
-        phone = config.get("mobile_phone") or config.get("signal_recipient_phone", "")
+        self.config = config or {}
+        phone = self.config.get("mobile_phone") or self.config.get("signal_recipient_phone", "")
         self.signal = SignalRestNotifier(
-            api_url=config.get("signal_api_url", "https://api.callmebot.com/signal/send.php"),
+            api_url=self.config.get("signal_api_url", "https://api.callmebot.com/signal/send.php"),
             phone=phone,
-            apikey=config.get("signal_apikey", ""),
+            apikey=self.config.get("signal_apikey", ""),
         )
+        self.telegram = TelegramNotifier(
+            bot_token=self.config.get("telegram_bot_token", ""),
+            chat_id=self.config.get("telegram_chat_id", ""),
+            thread_id=str(self.config.get("telegram_thread_id", "")),
+        )
+        raw_ch = str(self.config.get("notify_channel") or self.config.get("notification_channel") or "SIGNAL").upper()
+        self.active_channel = "TELEGRAM" if "TELEGRAM" in raw_ch else "SIGNAL"
 
     def notify(self, text: str) -> tuple[bool, str]:
-        if not self.signal.is_configured():
-            return True, "Canal de notificaciones Signal no configurado."
-        ok, msg = self.signal.send_message(text)
-        return ok, f"Signal: {msg}"
+        if self.active_channel == "TELEGRAM":
+            if not self.telegram.is_configured():
+                return True, "Canal de notificaciones Telegram no configurado."
+            ok, msg = self.telegram.send_message(text)
+            return ok, f"Telegram: {msg}"
+        else:
+            if not self.signal.is_configured():
+                return True, "Canal de notificaciones Signal no configurado."
+            ok, msg = self.signal.send_message(text)
+            return ok, f"Signal: {msg}"

@@ -4259,7 +4259,86 @@ function renderLiveControlCenter(data, populateForm = false) {
     setVal('cfg-mobile-phone', cfg.mobile_phone || cfg.signal_recipient_phone || '');
     setVal('cfg-sig-url', cfg.signal_api_url || 'https://api.callmebot.com/signal/send.php');
     setVal('cfg-sig-apikey', cfg.signal_apikey || '');
+
+    setVal('cfg-tg-token', cfg.telegram_bot_token || '');
+    setVal('cfg-tg-chat-id', cfg.telegram_chat_id || '');
+    setVal('cfg-tg-thread-id', cfg.telegram_thread_id ?? '4');
+
+    const activeChannel = String(cfg.notify_channel || 'SIGNAL').toUpperCase();
+    selectNotificationChannel(activeChannel.includes('TELEGRAM') ? 'TELEGRAM' : 'SIGNAL');
   }
+}
+
+window.selectNotificationChannel = function (channel) {
+  const isTg = String(channel).toUpperCase() === 'TELEGRAM';
+  const hiddenInput = document.getElementById('cfg-notify-channel');
+  if (hiddenInput) hiddenInput.value = isTg ? 'TELEGRAM' : 'SIGNAL';
+
+  const cardSig = document.getElementById('card-channel-signal');
+  const drawerSig = document.getElementById('drawer-channel-signal');
+  const innerSig = document.getElementById('radio-inner-signal');
+  const dotSig = document.getElementById('radio-dot-signal');
+  const badgeSig = document.getElementById('badge-signal-status');
+
+  const cardTg = document.getElementById('card-channel-telegram');
+  const drawerTg = document.getElementById('drawer-channel-telegram');
+  const innerTg = document.getElementById('radio-inner-telegram');
+  const dotTg = document.getElementById('radio-dot-telegram');
+  const badgeTg = document.getElementById('badge-telegram-status');
+
+  if (isTg) {
+    if (cardTg) cardTg.className = 'rounded-md border border-cyan-500 bg-cyan-50/20 dark:bg-slate-900/60 dark:border-cyan-600 shadow-sm transition-all duration-200';
+    if (drawerTg) drawerTg.classList.remove('hidden');
+    if (innerTg) innerTg.className = 'w-1.5 h-1.5 rounded-full bg-cyan-600';
+    if (dotTg) dotTg.className = 'w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-cyan-600';
+    if (badgeTg) {
+      badgeTg.textContent = '✓ Canal Activo';
+      badgeTg.className = 'px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800';
+    }
+
+    if (cardSig) cardSig.className = 'rounded-md border border-slate-200 dark:border-slate-700 opacity-80 hover:opacity-100 transition-all duration-200';
+    if (drawerSig) drawerSig.classList.add('hidden');
+    if (innerSig) innerSig.className = 'w-1.5 h-1.5 rounded-full bg-transparent';
+    if (dotSig) dotSig.className = 'w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-slate-400';
+    if (badgeSig) {
+      badgeSig.textContent = 'Inerte (Guardado)';
+      badgeSig.className = 'px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700';
+    }
+  } else {
+    if (cardSig) cardSig.className = 'rounded-md border border-brand-500 bg-brand-50/20 dark:bg-slate-900/60 dark:border-brand-600 shadow-sm transition-all duration-200';
+    if (drawerSig) drawerSig.classList.remove('hidden');
+    if (innerSig) innerSig.className = 'w-1.5 h-1.5 rounded-full bg-brand-600';
+    if (dotSig) dotSig.className = 'w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-brand-600';
+    if (badgeSig) {
+      badgeSig.textContent = '✓ Canal Activo';
+      badgeSig.className = 'px-2 py-0.5 rounded text-[10px] font-semibold bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-300 border border-brand-300 dark:border-brand-800';
+    }
+
+    if (cardTg) cardTg.className = 'rounded-md border border-slate-200 dark:border-slate-700 opacity-80 hover:opacity-100 transition-all duration-200';
+    if (drawerTg) drawerTg.classList.add('hidden');
+    if (innerTg) innerTg.className = 'w-1.5 h-1.5 rounded-full bg-transparent';
+    if (dotTg) dotTg.className = 'w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center border-slate-400';
+    if (badgeTg) {
+      badgeTg.textContent = 'Inerte (Guardado)';
+      badgeTg.className = 'px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700';
+    }
+  }
+};
+
+function showChannelTestFeedback(channel, msg, isSuccess = true) {
+  const elId = channel === 'telegram' ? 'telegram-test-feedback' : 'signal-test-feedback';
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.textContent = msg;
+  if (isSuccess) {
+    el.className = 'text-xs font-semibold p-1.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 block';
+  } else {
+    el.className = 'text-xs font-semibold p-1.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 block';
+  }
+  el.classList.remove('hidden');
+  setTimeout(() => {
+    el.classList.add('hidden');
+  }, 6000);
 }
 
 window.dismissRejectedBanner = function () {
@@ -4291,6 +4370,10 @@ async function triggerLiveAction(actionName, simulateMotor = null, confirmed = f
     if (data.result && data.result.message) {
       if (actionName === 'TEST_IBKR_CONTRACTS' || actionName === 'TEST_IBKR_CONNECTION') {
         showIbkrActionFeedback(data.result.message, !!data.result.ok);
+      } else if (actionName === 'TEST_SIGNAL') {
+        showChannelTestFeedback('signal', data.result.message, !!data.result.ok);
+      } else if (actionName === 'TEST_TELEGRAM') {
+        showChannelTestFeedback('telegram', data.result.message, !!data.result.ok);
       } else {
         const isAlertTest = actionName.includes('TEST_');
         showConfigFeedback(data.result.message, isAlertTest);
@@ -4481,10 +4564,14 @@ async function saveLiveConfigFromUI(fromModal = false, confirmPhrase = null) {
     ibkr_live_port: getNum('cfg-ibkr-live-port') || 4001,
     ibkr_exchange: getVal('cfg-ibkr-exchange') || 'GETTEX2',
     ibkr_limit_collar_bps: getNum('cfg-ibkr-collar-bps') || 8.0,
+    notify_channel: getVal('cfg-notify-channel') || 'SIGNAL',
     mobile_phone: mobilePhone,
     signal_recipient_phone: mobilePhone,
     signal_api_url: getVal('cfg-sig-url'),
     signal_apikey: getVal('cfg-sig-apikey'),
+    telegram_bot_token: getVal('cfg-tg-token'),
+    telegram_chat_id: getVal('cfg-tg-chat-id'),
+    telegram_thread_id: getVal('cfg-tg-thread-id'),
   };
 
   if (confirmPhrase) {

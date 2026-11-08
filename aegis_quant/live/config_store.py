@@ -212,11 +212,15 @@ class BotConfigStore:
             "ibkr_limit_collar_bps": 8.0,
             # Fecha de inicio o época del entorno (YYYY-MM-DD); evita perseguir señales previas al reinicio/cambio
             "env_epoch_date": "",
-            # Mobile Alert Channel (Signal Messenger)
+            # Mobile Alert Channels (Signal & Telegram)
+            "notify_channel": "SIGNAL",
             "mobile_phone": "",
             "signal_api_url": "https://api.callmebot.com/signal/send.php",
             "signal_apikey": "",
             "signal_recipient_phone": "",
+            "telegram_bot_token": "",
+            "telegram_chat_id": "",
+            "telegram_thread_id": "4",
             "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 

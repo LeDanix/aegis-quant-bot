@@ -30,5 +30,8 @@
   "signal_recipient_phone": "",
   "updated_at": "2026-10-23 14:18:50",
   "mobile_phone": "",
-  "signal_apikey": ""
+  "signal_apikey": "",
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "telegram_thread_id": "4"
 }
