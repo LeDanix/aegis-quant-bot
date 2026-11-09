@@ -3793,6 +3793,24 @@ function closeTacticalDetailModal() {
 async function fetchLiveStatus(initForm = false, forceRefresh = false) {
   if (liveFetchInFlight && !initForm && !forceRefresh) return;
   liveFetchInFlight = true;
+
+  const btn = document.getElementById('btn-refresh-data');
+  const icon = document.getElementById('btn-refresh-icon');
+  const txt = document.getElementById('btn-refresh-text');
+  const btnCartera = document.getElementById('btn-refresh-cartera');
+
+  if (forceRefresh) {
+    if (btn) {
+      if (icon) icon.classList.add('animate-spin');
+      if (txt) txt.textContent = 'Actualizando...';
+      btn.classList.add('opacity-80', 'pointer-events-none');
+    }
+    if (btnCartera) {
+      btnCartera.textContent = 'Cargando...';
+      btnCartera.classList.add('opacity-75', 'pointer-events-none');
+    }
+  }
+
   try {
     const url = forceRefresh ? '/api/live/status?refresh=1' : '/api/live/status';
     const res = await fetch(url);
@@ -3800,10 +3818,34 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
     LAST_LIVE_STATUS = data;
     renderLiveControlCenter(data, initForm || !LIVE_CONFIG_INITIALIZED);
     LIVE_CONFIG_INITIALIZED = true;
+
+    if (forceRefresh) {
+      if (txt) txt.textContent = 'Actualizado';
+      if (btnCartera) btnCartera.textContent = 'Actualizado';
+      setTimeout(() => {
+        if (txt && txt.textContent === 'Actualizado') txt.textContent = 'Actualizar Datos';
+        if (btnCartera && btnCartera.textContent === 'Actualizado') btnCartera.textContent = 'Actualizar';
+      }, 1500);
+    }
   } catch (err) {
     console.error('Error consultando estado en vivo:', err);
+    if (forceRefresh) {
+      if (txt) txt.textContent = 'Error';
+      if (btnCartera) btnCartera.textContent = 'Error';
+      setTimeout(() => {
+        if (txt) txt.textContent = 'Actualizar Datos';
+        if (btnCartera) btnCartera.textContent = 'Actualizar';
+      }, 2000);
+    }
   } finally {
     liveFetchInFlight = false;
+    if (btn) {
+      if (icon) icon.classList.remove('animate-spin');
+      btn.classList.remove('opacity-80', 'pointer-events-none');
+    }
+    if (btnCartera) {
+      btnCartera.classList.remove('opacity-75', 'pointer-events-none');
+    }
   }
 }
 
@@ -3914,8 +3956,12 @@ function renderLiveControlCenter(data, populateForm = false) {
 
   const connMsg = document.getElementById('pt-connection-msg');
   if (connMsg) {
-    const dotCls = conn.ok ? 'bg-brand-600' : 'bg-amber-600';
-    connMsg.innerHTML = `<span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span><span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">${escHtml(conn.message)}</span>`;
+    const isOk = Boolean(conn.ok);
+    const dotCls = isOk ? 'bg-brand-600' : 'bg-amber-600';
+    const brokerLabel = formatBrokerProviderLabel(cfg.broker_provider);
+    const fallbackMsg = isOk ? `Conectado a ${brokerLabel}` : `Desconectado de ${brokerLabel}`;
+    const displayMsg = conn.message ? escHtml(conn.message) : fallbackMsg;
+    connMsg.innerHTML = `<span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span><span class="text-slate-700 dark:text-slate-300 font-mono text-[11px] sm:text-xs">${displayMsg}</span>`;
   }
 
   const lastScan = document.getElementById('pt-last-scan');

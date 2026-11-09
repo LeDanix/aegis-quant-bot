@@ -586,7 +586,11 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             with self._ib_session(cfg) as (_ib, acct_id):
                 return True, f"Conectado a {self.broker_label} ({acct_id})"
         except Exception as exc:
-            return False, str(exc)
+            err_msg = str(exc).strip()
+            if not err_msg or isinstance(exc, TimeoutError):
+                port = cfg.get("ibkr_paper_port" if self.environment == "PAPER" else "ibkr_live_port", 4002)
+                err_msg = f"Desconectado de {self.broker_label} (Sin respuesta en puerto {port})"
+            return False, err_msg
 
     def verify_ucits_contracts(self) -> dict[str, Any]:
         """Califica los 8 contratos UCITS/ETC europeos en IBKR y devuelve diagnóstico detallado."""
