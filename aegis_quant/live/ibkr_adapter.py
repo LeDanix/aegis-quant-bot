@@ -377,7 +377,10 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             _ensure_thread_event_loop()
             ib = self._make_ib_instance()
             try:
-                ib.connect(host, port, clientId=client_id, timeout=4.0, readonly=False)
+                try:
+                    ib.connect(host, port, clientId=client_id, timeout=4.0, readonly=False)
+                except (TimeoutError, asyncio.CancelledError) as exc:
+                    raise TimeoutError(f"Desconectado de {self.broker_label} (Sin respuesta en puerto {port})") from exc
                 try:
                     # Tipo 3 = Delayed Free Fallback si aún no hay suscripción L1 de pago activa
                     ib.reqMarketDataType(3)
@@ -588,7 +591,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         except Exception as exc:
             err_msg = str(exc).strip()
             if not err_msg or isinstance(exc, TimeoutError):
-                port = cfg.get("ibkr_paper_port" if self.environment == "PAPER" else "ibkr_live_port", 4002)
+                _, port, _ = self._endpoint_params(cfg)
                 err_msg = f"Desconectado de {self.broker_label} (Sin respuesta en puerto {port})"
             return False, err_msg
 
@@ -617,7 +620,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     else:
                         missing.append(f"{spec.broker_symbol} ({spec.isin})")
         except Exception as exc:
-            return {"ok": False, "message": f"No se pudo verificar el catálogo UCITS: {exc}", "contracts": []}
+            detail = str(exc).strip() or type(exc).__name__
+            return {"ok": False, "message": f"No se pudo verificar el catálogo UCITS: {detail}", "contracts": []}
 
         ok = len(missing) == 0
         msg = (
@@ -1177,7 +1181,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         )
                     executed_orders.append(order_record)
         except Exception as exc:
-            err = f"Error operativo durante rebalanceo IBKR: {exc}"
+            detail = str(exc).strip() or type(exc).__name__
+            err = f"Error operativo durante rebalanceo IBKR: {detail}"
             self.store.append_log(err, "ERROR")
             return False, executed_orders, err
 

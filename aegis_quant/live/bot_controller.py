@@ -15,6 +15,7 @@ Funcionalidades Principales:
    - Ejecución directa en bróker o creación de propuestas de confirmación.
 """
 
+import html
 import json
 import os
 import threading
@@ -80,6 +81,10 @@ class LiveBotController:
         self._last_auto_run_date = ""
         self._last_sentinel_slot = ""
         self._pulse_consecutive_failures = 0
+        self._ibkr_last_health_check: float = time.time()
+        self._ibkr_down_since: float | None = None
+        self._ibkr_last_down_alert: float = 0.0
+        self._ibkr_down_alerted: bool = False
 
         # Precios de mercado actuales y estado dinámico de motores tácticos M1-M5
         self.latest_prices: dict[str, float] = {}
@@ -237,6 +242,58 @@ class LiveBotController:
             self._last_sentinel_slot = slot_key
             self.run_intraday_stop_sentinel(trigger_source=f"Centinela Intradía ({hhmm_ny} NY)")
 
+    def _check_ibkr_health_watchdog(self, cfg: dict[str, Any], now_ts: float | None = None) -> None:
+        """
+        Vigila periódicamente la conectividad con IB Gateway cuando el bróker activo es IBKR.
+        Tolera caídas breves (reinicio diario 06:00 AM / Cold Restart domingo) y alerta una vez
+        tras >=10 min de caída sostenida, con recordatorio cada 6 h y aviso al restablecerse.
+        """
+        provider = str(cfg.get("broker_provider", "")).upper()
+        if not provider.startswith("IBKR"):
+            self._ibkr_down_since = None
+            self._ibkr_down_alerted = False
+            self._ibkr_last_down_alert = 0.0
+            return
+
+        now = float(now_ts if now_ts is not None else time.time())
+        if now - self._ibkr_last_health_check < 300.0:
+            return
+        self._ibkr_last_health_check = now
+
+        try:
+            ok, conn_msg = self._get_broker().test_connection()
+        except Exception as exc:
+            ok = False
+            conn_msg = str(exc).strip() or type(exc).__name__
+
+        if ok:
+            if self._ibkr_down_alerted:
+                self._send_mobile_alert(f"<b>CONEXION IBKR RESTABLECIDA</b>\n{html.escape(conn_msg)}")
+                self.store.append_log(f"Conexión bróker restablecida: {conn_msg}", "INFO")
+            self._ibkr_down_since = None
+            self._ibkr_down_alerted = False
+            self._ibkr_last_down_alert = 0.0
+            return
+
+        if self._ibkr_down_since is None:
+            self._ibkr_down_since = now
+            return
+
+        down_secs = now - self._ibkr_down_since
+        if down_secs >= 600.0 and (not self._ibkr_down_alerted or (now - self._ibkr_last_down_alert) >= 21600.0):
+            down_mins = max(1, int(round(down_secs / 60.0)))
+            self._send_mobile_alert(
+                "<b>ALERTA CONEXION IBKR</b>\n"
+                f"• <b>Detalle:</b> {html.escape(conn_msg)}\n"
+                f"• <b>Tiempo caido:</b> {down_mins} min sin respuesta\n"
+                "• <b>Accion:</b> Revisa IBKR Mobile (2FA/sesion) o ejecuta "
+                "<code>docker compose up -d</code> en <code>deploy/ib-gateway</code>."
+            )
+            if not self._ibkr_down_alerted:
+                self.store.append_log(f"Watchdog IBKR: {conn_msg} ({down_mins} min)", "WARN")
+            self._ibkr_down_alerted = True
+            self._ibkr_last_down_alert = now
+
     def _scheduler_loop(self) -> None:
         """
         Bucle vigilante 24/7 con Arquitectura de Doble Contador:
@@ -252,6 +309,7 @@ class LiveBotController:
                     except Exception:
                         now_ny = datetime.now()
                     self._check_scheduled_clocks(cfg, now_ny)
+                    self._check_ibkr_health_watchdog(cfg)
             except Exception as exc:
                 self.store.append_log(f"Error en bucle horario: {exc}", "ERROR")
             time.sleep(25)
@@ -1258,7 +1316,12 @@ class LiveBotController:
             is_scheduled = "Reloj Automático" in trigger_source
             if orders or is_scheduled:
                 direct_reason = None
-                if not orders:
+                if not ok and not orders:
+                    direct_reason = (
+                        f"ERROR OPERATIVO EN BROKER ({msg}). "
+                        "La operativa no pudo ejecutarse; revisa IB Gateway / 2FA en IBKR Mobile."
+                    )
+                elif not orders:
                     live_scan = getattr(self, "live_scan_cache", None) or {}
                     acct = state_after.get("account", {})
                     cash_pct = round(
@@ -1277,6 +1340,10 @@ class LiveBotController:
                     trigger_source, orders, pulse, state_after, direct_reason=direct_reason
                 )
                 self._send_mobile_alert(full_msg)
+            elif not ok:
+                self._send_mobile_alert(
+                    f"<b>ERROR OPERATIVO EN BROKER ({html.escape(trigger_source)})</b>\n{html.escape(msg)}"
+                )
 
             return {"ok": ok, "mode": "AUTO_100", "orders_count": len(orders), "message": msg}
 
@@ -1304,6 +1371,10 @@ class LiveBotController:
                 f"Aprobado en Copiloto ({prop['trigger_source']})", orders, pulse, state_after
             )
             self._send_mobile_alert(full_msg)
+        elif not ok:
+            self._send_mobile_alert(
+                f"<b>ERROR AL EJECUTAR PROPUESTA ({html.escape(prop['trigger_source'])})</b>\n{html.escape(msg)}"
+            )
 
         return {"ok": ok, "orders_count": len(orders), "message": msg}
 
@@ -1333,8 +1404,19 @@ class LiveBotController:
         cfg = self.store.get_config()
         public_cfg = self.store.get_public_config()
         broker = self._get_broker()
-        conn_ok, conn_msg = broker.test_connection()
-        state = broker.get_portfolio_snapshot()
+        try:
+            conn_ok, conn_msg = broker.test_connection()
+        except Exception as exc:
+            conn_ok = False
+            conn_msg = f"Desconectado de {broker.broker_label}: {str(exc).strip() or type(exc).__name__}"
+
+        if conn_ok:
+            try:
+                state = broker.get_portfolio_snapshot()
+            except Exception:
+                state = self.store.get_state()
+        else:
+            state = self.store.get_state()
         self._reconcile_tactical_trades_with_positions(state)
         t_info = self.get_time_info(cfg.get("schedule_time_ny", "15:55"))
 

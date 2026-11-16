@@ -301,6 +301,36 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
         self.assertEqual(orders, [])
         self.assertIn("IB Gateway no responde", exec_msg)
 
+    def test_timeout_during_ib_connect_handles_both_modes_cleanly(self) -> None:
+        class _TimeoutIBClient:
+            def connect(self, *_args, **_kwargs) -> None:
+                raise TimeoutError()
+
+            def isConnected(self) -> bool:
+                return False
+
+        for mode, expected_port in (("PAPER", "4002"), ("LIVE_REAL", "4001")):
+            adapter = IBKRBrokerAdapter(
+                self.store,
+                self.latest_prices_usd,
+                mode=mode,
+                ib_factory=_TimeoutIBClient,
+                tcp_probe=lambda _h, _p, _t: True,
+                enable_yahoo_oracle=False,
+            )
+            ok, msg = adapter.test_connection()
+            self.assertFalse(ok)
+            self.assertIn("Desconectado de", msg)
+            self.assertIn(expected_port, msg)
+
+            exec_ok, orders, exec_msg = adapter.execute_target_weights(
+                {"SPY": {"weight": 0.85, "direction": "LONG", "motor": "CORE_BULL"}},
+                "Timeout handshake API",
+            )
+            self.assertFalse(exec_ok)
+            self.assertEqual(orders, [])
+            self.assertIn(expected_port, exec_msg)
+
     def test_paper_mode_blocks_real_u_account_and_live_mode_blocks_du_account(self) -> None:
         # 1. Modo PAPER conectado por error a una cuenta REAL U... -> BLOQUEO CRÍTICO
         gw_real = _FakeIBGatewayState(accounts=["U1234567"], cash_eur=10000.0)
@@ -766,6 +796,60 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
             self.assertTrue(res["ok"])
             state_after = self.store.get_state()
             self.assertNotIn("last_rejected_orders", state_after)
+
+    def test_ibkr_health_watchdog_alerts_after_grace_and_notifies_recovery(self) -> None:
+        from unittest.mock import patch
+
+        from aegis_quant.live.bot_controller import LiveBotController
+
+        mock_summary = {"live_scan": {"regime": "BULL_QUIET_CONTANGO", "assets": []}}
+        ctrl = LiveBotController(self.tmpdir, mock_summary, start_scheduler=False, enable_network_init=False)
+        cfg = self.store.get_config()
+
+        down_adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="PAPER",
+            tcp_probe=lambda _h, _p, _t: False,
+            enable_yahoo_oracle=False,
+        )
+        ok_gw = _FakeIBGatewayState(accounts=["DU7654321"], cash_eur=10000.0)
+        up_adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="PAPER",
+            ib_factory=lambda: _FakeIBClient(ok_gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+
+        sent: list[str] = []
+        base_ts = ctrl._ibkr_last_health_check + 305.0
+
+        with patch.object(ctrl, "_send_mobile_alert", side_effect=sent.append):
+            # t0: primera detección de caída -> inicia periodo de gracia (0 alertas)
+            with patch.object(ctrl, "_get_broker", return_value=down_adapter):
+                ctrl._check_ibkr_health_watchdog(cfg, now_ts=base_ts)
+                self.assertEqual(sent, [])
+
+                # t0 + 6 min (< 10 min gracia): sigue sin alertar (evita falsos positivos en Auto-Restart)
+                ctrl._check_ibkr_health_watchdog(cfg, now_ts=base_ts + 360.0)
+                self.assertEqual(sent, [])
+
+                # t0 + 12 min (>= 10 min): alerta crítica única
+                ctrl._check_ibkr_health_watchdog(cfg, now_ts=base_ts + 720.0)
+                self.assertEqual(len(sent), 1)
+                self.assertIn("ALERTA CONEXION IBKR", sent[0])
+
+                # t0 + 20 min: no spamea dentro del cooldown de 6 h
+                ctrl._check_ibkr_health_watchdog(cfg, now_ts=base_ts + 1200.0)
+                self.assertEqual(len(sent), 1)
+
+            # Recuperación de IBKR -> avisa restablecimiento
+            with patch.object(ctrl, "_get_broker", return_value=up_adapter):
+                ctrl._check_ibkr_health_watchdog(cfg, now_ts=base_ts + 1600.0)
+                self.assertEqual(len(sent), 2)
+                self.assertIn("CONEXION IBKR RESTABLECIDA", sent[1])
 
 
 if __name__ == "__main__":

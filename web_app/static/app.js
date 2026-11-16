@@ -64,6 +64,7 @@ const MOTOR_META = {
     shortName: 'M1 · Pullback Tendencial',
     badge: 'M1 Pullback',
     color: '#065f46',
+    darkColor: '#699480',
     pillCls: 'bg-brand-50 text-brand-800 border-brand-200 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-800',
     symbolShape: 'circle',
     plainExplanation: 'Tendencia primaria alcista sobre SMA(200) con sobreventa aguda de corto plazo (RSI(2) < 10 o 3 cierres bajistas consecutivos). Captura la reversión institucional a la media en 3 a 5 sesiones.',
@@ -73,6 +74,7 @@ const MOTOR_META = {
     shortName: 'M2 · Divergencia VIX',
     badge: 'M2 Divergencia VIX',
     color: '#0f766e',
+    darkColor: '#69908c',
     pillCls: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-slate-800 dark:text-teal-300 dark:border-slate-700',
     symbolShape: 'diamond',
     plainExplanation: 'El índice de volatilidad VIX marcó un pico de estrés superior a 20 en las últimas 5 sesiones y comenzó a ceder mientras el precio seguía deprimido, señalando agotamiento vendedor.',
@@ -82,6 +84,7 @@ const MOTOR_META = {
     shortName: 'M3 · Corto en Crisis Bajista',
     badge: 'M3 Corto Crisis',
     color: '#b91c1c',
+    darkColor: '#ad6666',
     pillCls: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900',
     symbolShape: 'triangle',
     plainExplanation: 'Régimen bajista confirmado bajo SMA(200) con alta volatilidad. Tras un rebote técnico sobrecomprado de corto plazo, abre cobertura bajista para rentabilizar caídas sistémicas.',
@@ -91,6 +94,7 @@ const MOTOR_META = {
     shortName: 'M4 · Tendencia Multi-Activo CTA',
     badge: 'M4 Tendencia CTA',
     color: '#b45309',
+    darkColor: '#ad8b55',
     pillCls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-slate-800 dark:text-amber-300 dark:border-slate-700',
     symbolShape: 'rect',
     plainExplanation: 'Ruptura de canal Donchian de 20 sesiones con alineación de medias en activos descorrelacionados (Oro GLD, Bonos TLT, Petróleo USO, Soja ZS o Bitcoin BTC), protegiendo frente a inflación y crisis.',
@@ -100,6 +104,7 @@ const MOTOR_META = {
     shortName: 'M5 · Compresión VIX/VIX3M',
     badge: 'M5 Vol-Crush',
     color: '#4338ca',
+    darkColor: '#7e89a8',
     pillCls: 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-slate-800 dark:text-indigo-300 dark:border-slate-700',
     symbolShape: 'pin',
     plainExplanation: 'Tras un episodio de pánico en Backwardation (VIX > VIX3M), la estructura temporal de volatilidad se comprime con fuerza, confirmando el cierre de coberturas institucionales.',
@@ -109,6 +114,7 @@ const MOTOR_META = {
     shortName: 'M6 · Flujo Fin de Mes (TOTM)',
     badge: 'M6 Fin de Mes',
     color: '#065f46',
+    darkColor: '#699480',
     pillCls: 'bg-brand-50 text-brand-800 border-brand-200 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-800',
     symbolShape: 'roundRect',
     plainExplanation: 'Debilidad moderada (RSI(2) < 35) en los últimos 2 días hábiles del mes bajo Contango, anticipando las aportaciones automáticas de planes de pensiones y nóminas de inicio de mes.',
@@ -118,6 +124,7 @@ const MOTOR_META = {
     shortName: 'Núcleo Adaptativo Modo 3 (SPY/QQQ)',
     badge: 'Core Modo 3',
     color: '#065f46',
+    darkColor: '#699480',
     pillCls: 'bg-brand-50 text-brand-800 border-brand-200 dark:bg-brand-950 dark:text-brand-200 dark:border-brand-800',
     symbolShape: 'circle',
     plainExplanation: 'Asignación base Dual-Momentum con objetivo de volatilidad en regímenes sanos de Contango (VIX < VIX3M), capitalizando tendencias alcistas sin fricción innecesaria.',
@@ -188,23 +195,32 @@ function getChartTheme() {
   return {
     dark,
     bg: 'transparent',
-    text: dark ? '#d5dcd8' : '#464e4b',
-    axisLabel: dark ? '#8b9490' : '#636c68',
-    axisLine: dark ? '#2d3330' : '#dfe4e1',
-    splitLine: dark ? '#212624' : '#eef1ef',
-    tooltipBg: dark ? 'rgba(25, 29, 27, 0.98)' : 'rgba(255, 255, 255, 0.98)',
-    tooltipBorder: dark ? '#2d3330' : '#dfe4e1',
-    tooltipText: dark ? '#eef1ef' : '#121514',
-    tooltipMuted: dark ? '#8b9490' : '#636c68',
-    crosshair: dark ? '#464e4b' : '#c7cfcb',
-    zoomBorder: dark ? '#2d3330' : '#dfe4e1',
-    spyLine: dark ? '#8b9490' : '#636c68',
-    ddSpyLine: dark ? '#636c68' : '#8b9490',
-    ddSpyArea: dark ? 'rgba(99, 108, 104, 0.16)' : 'rgba(139, 148, 144, 0.16)',
-    botLine: dark ? '#5c9d82' : '#065f46',
-    botArea: dark ? 'rgba(92, 157, 130, 0.10)' : 'rgba(6, 95, 70, 0.08)',
-    grossLine: dark ? '#8b9490' : '#475569',
-    scatterBorder: dark ? '#191d1b' : '#ffffff',
+    text: dark ? '#b2bab5' : '#464e4b',
+    axisLabel: dark ? '#7c8580' : '#636c68',
+    axisLine: dark ? '#2f3532' : '#dfe4e1',
+    splitLine: dark ? '#242927' : '#eef1ef',
+    tooltipBg: dark ? 'rgba(28, 32, 30, 0.97)' : 'rgba(255, 255, 255, 0.98)',
+    tooltipBorder: dark ? '#343b37' : '#dfe4e1',
+    tooltipText: dark ? '#cfd6d2' : '#121514',
+    tooltipMuted: dark ? '#828b86' : '#636c68',
+    crosshair: dark ? '#4b5450' : '#c7cfcb',
+    zoomBorder: dark ? '#2f3532' : '#dfe4e1',
+    zoomFiller: dark ? 'rgba(107, 148, 129, 0.10)' : 'rgba(6, 95, 70, 0.10)',
+    spyLine: dark ? '#7c8580' : '#636c68',
+    ddSpyLine: dark ? '#656e69' : '#8b9490',
+    ddSpyArea: dark ? 'rgba(101, 110, 105, 0.14)' : 'rgba(139, 148, 144, 0.16)',
+    botLine: dark ? '#699480' : '#065f46',
+    botArea: dark ? 'rgba(105, 148, 128, 0.06)' : 'rgba(6, 95, 70, 0.08)',
+    grossLine: dark ? '#828b86' : '#475569',
+    scatterBorder: dark ? '#1c201e' : '#ffffff',
+    upColor: dark ? '#699480' : '#065f46',
+    downColor: dark ? '#b26868' : '#b91c1c',
+    volUpColor: dark ? 'rgba(105, 148, 128, 0.28)' : 'rgba(6, 95, 70, 0.32)',
+    volDownColor: dark ? 'rgba(178, 104, 104, 0.26)' : 'rgba(185, 28, 28, 0.28)',
+    smaColor: dark ? '#ad8b55' : '#d97706',
+    lossColor: dark ? '#ad6666' : '#b91c1c',
+    warnColor: dark ? '#a8844c' : '#b45309',
+    markText: dark ? '#e2e8e4' : '#ffffff',
   };
 }
 
@@ -218,7 +234,7 @@ function applyTheme(dark, persist = false) {
 
   const metaTheme = document.getElementById('meta-theme-color');
   if (metaTheme) {
-    metaTheme.setAttribute('content', dark ? '#121514' : '#ffffff');
+    metaTheme.setAttribute('content', dark ? '#151817' : '#ffffff');
   }
 
   if (persist) {
@@ -892,10 +908,10 @@ function renderEtfPriceChart(resetRange = false) {
     } catch (e) {}
   }
 
-  const upColor = th.dark ? '#5c9d82' : '#065f46';
-  const downColor = th.dark ? '#ef4444' : '#b91c1c';
-  const volUpColor = th.dark ? 'rgba(92, 157, 130, 0.42)' : 'rgba(6, 95, 70, 0.32)';
-  const volDownColor = th.dark ? 'rgba(239, 68, 68, 0.38)' : 'rgba(185, 28, 28, 0.28)';
+  const upColor = th.upColor;
+  const downColor = th.downColor;
+  const volUpColor = th.volUpColor;
+  const volDownColor = th.volDownColor;
 
   const volumeBars = s.volumes.map((v, i) => ({
     value: v,
@@ -977,7 +993,7 @@ function renderEtfPriceChart(resetRange = false) {
               <span>$${Number(o).toFixed(2)} / $${Number(h).toFixed(2)} / $${Number(l).toFixed(2)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:12px;font-size:11px;margin-top:2px;">
-              <span style="color:#d97706;">SMA(50):</span>
+              <span style="color:${th.smaColor};">SMA(50):</span>
               <span>$${Number(s.sma50[idx]).toFixed(2)}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:12px;font-size:11px;">
@@ -1071,7 +1087,7 @@ function renderEtfPriceChart(resetRange = false) {
         start: startPct,
         end: endPct,
         borderColor: th.zoomBorder,
-        fillerColor: th.dark ? 'rgba(92, 157, 130, 0.14)' : 'rgba(6, 95, 70, 0.10)',
+        fillerColor: th.zoomFiller,
         textStyle: { color: th.axisLabel, fontSize: 10, fontFamily: 'JetBrains Mono' },
       },
     ],
@@ -1085,8 +1101,8 @@ function renderEtfPriceChart(resetRange = false) {
         data: s.sma50,
         showSymbol: false,
         smooth: false,
-        lineStyle: { width: 1.4, type: 'dashed', color: '#d97706' },
-        itemStyle: { color: '#d97706' },
+        lineStyle: { width: 1.4, type: 'dashed', color: th.smaColor },
+        itemStyle: { color: th.smaColor },
       },
       {
         name: 'SMA(200)',
@@ -1475,8 +1491,8 @@ function renderMotorExampleCandles(motorId) {
 
   const th = getChartTheme();
   const cData = data.chartData;
-  const upColor = th.dark ? '#5c9d82' : '#065f46';
-  const downColor = th.dark ? '#ef4444' : '#b91c1c';
+  const upColor = th.upColor;
+  const downColor = th.downColor;
 
   const markPoints = [
     {
@@ -1484,14 +1500,14 @@ function renderMotorExampleCandles(motorId) {
       coord: [cData.entry_date, cData.candles[cData.entry_idx][1]],
       value: data.dir.includes('SHORT') ? 'VENTA CORTO' : 'COMPRA',
       itemStyle: { color: data.dir.includes('SHORT') ? downColor : upColor },
-      label: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
+      label: { color: th.markText, fontSize: 10, fontWeight: 'bold' },
     },
     {
       name: 'Salida',
       coord: [cData.exit_date, cData.candles[cData.exit_idx][1]],
       value: data.sample.ret,
-      itemStyle: { color: '#d97706' },
-      label: { color: '#fff', fontSize: 10, fontWeight: 'bold' },
+      itemStyle: { color: th.smaColor },
+      label: { color: th.markText, fontSize: 10, fontWeight: 'bold' },
     }
   ];
 
@@ -2162,7 +2178,7 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
                   <tr class="bg-amber-50/40 dark:bg-amber-950/20 font-bold">
                     <td class="p-2 text-amber-800 dark:text-amber-300">BTC (Bitcoin)</td>
                     <td class="p-2 text-amber-700 dark:text-amber-400">54.2%</td>
-                    <td class="p-2 text-red-600">-76.6%</td>
+                    <td class="p-2 text-red-700 dark:text-red-400">-76.6%</td>
                     <td class="p-2">17 trades</td>
                     <td class="p-2 font-sans font-normal text-slate-700 dark:text-slate-200">Megatendencia exponencial asimétrica</td>
                     <td class="p-2 font-sans font-normal text-amber-800 dark:text-amber-200">Acelera retorno con trailing stop estricto</td>
@@ -2170,7 +2186,7 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
                   <tr>
                     <td class="p-2 font-bold text-slate-900 dark:text-slate-100">GLD (Oro Físico)</td>
                     <td class="p-2">14.1%</td>
-                    <td class="p-2 text-slate-600">-21.8%</td>
+                    <td class="p-2 text-slate-600 dark:text-slate-400">-21.8%</td>
                     <td class="p-2">62 trades</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Refugio monetario soberano</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Crisis Alpha descorrelacionada</td>
@@ -2178,7 +2194,7 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
                   <tr>
                     <td class="p-2 font-bold text-slate-900 dark:text-slate-100">USO (Petróleo WTI)</td>
                     <td class="p-2">38.4%</td>
-                    <td class="p-2 text-red-600">-88.2%</td>
+                    <td class="p-2 text-red-700 dark:text-red-400">-88.2%</td>
                     <td class="p-2">48 trades</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Shock de oferta geopolítico</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Cobertura frente a picos de inflación</td>
@@ -2186,7 +2202,7 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
                   <tr>
                     <td class="p-2 font-bold text-slate-900 dark:text-slate-100">SOYB (Soja Agrícola)</td>
                     <td class="p-2">21.6%</td>
-                    <td class="p-2 text-slate-600">-44.9%</td>
+                    <td class="p-2 text-slate-600 dark:text-slate-400">-44.9%</td>
                     <td class="p-2">40 trades</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Materia prima blanda alimentaria</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Descorrelación total de tipos y bolsa</td>
@@ -2194,7 +2210,7 @@ Peso de la Posición = (Riesgo Base 2.5% × Convicción Meta-Labeling) / Distanc
                   <tr>
                     <td class="p-2 font-bold text-slate-900 dark:text-slate-100">TLT (Bonos 20+ Años)</td>
                     <td class="p-2">15.3%</td>
-                    <td class="p-2 text-slate-600">-48.5%</td>
+                    <td class="p-2 text-slate-600 dark:text-slate-400">-48.5%</td>
                     <td class="p-2">39 trades</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Renta fija soberana largo plazo</td>
                     <td class="p-2 font-sans text-slate-600 dark:text-slate-400">Vuelo a la calidad en shocks deflacionarios</td>
@@ -2333,8 +2349,8 @@ function renderBtcExplainerChart() {
   const cData = BTC_STUDY_DATA.chart_data;
   const isMobile = window.innerWidth < 640;
 
-  const upColor = th.dark ? '#5c9d82' : '#065f46';
-  const downColor = th.dark ? '#ef4444' : '#b91c1c';
+  const upColor = th.upColor;
+  const downColor = th.downColor;
 
   // MarkPoints para las 17 operaciones
   const markPoints = [];
@@ -2344,14 +2360,14 @@ function renderBtcExplainerChart() {
       coord: [t.entry_date, t.entry_price],
       value: `COMPRA`,
       itemStyle: { color: upColor },
-      label: { color: '#fff', fontSize: 9, fontWeight: 'bold' }
+      label: { color: th.markText, fontSize: 9, fontWeight: 'bold' }
     });
     markPoints.push({
       name: `Salida #${i + 1}`,
       coord: [t.exit_date, t.exit_price],
       value: `${t.portfolio_ret_pct > 0 ? '+' : ''}${t.portfolio_ret_pct.toFixed(1)}%`,
-      itemStyle: { color: t.portfolio_ret_pct >= 0 ? '#d97706' : downColor },
-      label: { color: '#fff', fontSize: 9, fontWeight: 'bold' }
+      itemStyle: { color: t.portfolio_ret_pct >= 0 ? th.smaColor : downColor },
+      label: { color: th.markText, fontSize: 9, fontWeight: 'bold' }
     });
   });
 
@@ -2377,7 +2393,7 @@ function renderBtcExplainerChart() {
             Apertura: $${Number(o).toLocaleString('en-US')}<br/>
             Cierre: $${Number(c).toLocaleString('en-US')}<br/>
             Mín: $${Number(l).toLocaleString('en-US')} · Máx: $${Number(h).toLocaleString('en-US')}<br/>
-            <span style="color:#d97706">SMA50: $${Number(s50).toLocaleString('en-US')}</span> · <span style="color:#64748b">SMA200: $${Number(s200).toLocaleString('en-US')}</span>
+            <span style="color:${th.smaColor}">SMA50: $${Number(s50).toLocaleString('en-US')}</span> · <span style="color:${th.spyLine}">SMA200: $${Number(s200).toLocaleString('en-US')}</span>
           </div>
         `;
       }
@@ -2430,7 +2446,7 @@ function renderBtcExplainerChart() {
         data: cData.sma50,
         smooth: false,
         showSymbol: false,
-        lineStyle: { color: '#d97706', width: 1.5, type: 'dashed' },
+        lineStyle: { color: th.smaColor, width: 1.5, type: 'dashed' },
       },
       {
         name: 'SMA(200)',
@@ -2612,13 +2628,16 @@ function getFilteredScatterTrades(modeData, curveDates, scatterBorder) {
     }
     const mMeta = MOTOR_META[t.engine_id] || MOTOR_META.M1_PULLBACK;
     const isWin = t.portfolio_ret_pct >= 0;
+    const dark = isDarkMode();
+    const winColor = dark ? (mMeta.darkColor || '#699480') : mMeta.color;
+    const lossColor = dark ? '#ad6666' : '#b91c1c';
 
     return {
       name: `${t.engine_id} (${t.symbol})`,
       value: [closestDate, t.eq_at_exit],
       tradeObj: t,
       itemStyle: {
-        color: isWin ? mMeta.color : '#b91c1c',
+        color: isWin ? winColor : lossColor,
         borderColor: scatterBorder,
         borderWidth: 1.5,
       },
@@ -2690,8 +2709,8 @@ function updateMainCharts() {
             direction: 'LONG',
           },
           itemStyle: {
-            color: isWin ? '#d97706' : '#b91c1c',
-            borderColor: '#ffffff',
+            color: isWin ? th.smaColor : th.lossColor,
+            borderColor: th.scatterBorder,
             borderWidth: 1.5,
           },
           symbol: 'diamond',
@@ -2786,8 +2805,8 @@ function updateMainCharts() {
               data: singleClockValues,
               smooth: false,
               showSymbol: false,
-              lineStyle: { color: '#d97706', width: 1.5, type: 'dotted' },
-              itemStyle: { color: '#d97706' },
+              lineStyle: { color: th.smaColor, width: 1.5, type: 'dotted' },
+              itemStyle: { color: th.smaColor },
             },
           ]
         : []),
@@ -2810,7 +2829,7 @@ function updateMainCharts() {
           confine: true,
           formatter: function (p) {
             const t = p.data.tradeObj;
-            const gainCol = t.portfolio_ret_pct >= 0 ? th.botLine : '#b91c1c';
+            const gainCol = t.portfolio_ret_pct >= 0 ? th.botLine : th.lossColor;
             return `
               <div style="font-size:12px">
                 <div style="font-weight:700;color:${th.tooltipText}">${t.engine_id} · ${t.direction} ${t.symbol}</div>
@@ -2896,7 +2915,7 @@ function updateMainCharts() {
               type: 'line',
               data: singleDdValues,
               showSymbol: false,
-              lineStyle: { color: '#d97706', width: 1.2, type: 'dotted' },
+              lineStyle: { color: th.smaColor, width: 1.2, type: 'dotted' },
             },
           ]
         : []),
@@ -3086,7 +3105,7 @@ function initCrisisAndRobustnessCharts() {
           itemStyle: {
             color: function (params) {
               const lightColors = ['#636c68', '#2e7b5d', '#1b6649', '#065f46', '#064e3b'];
-              const darkColors = ['#636c68', '#5c9d82', '#5c9d82', '#84b9a1', '#b3d6c5'];
+              const darkColors = ['#5f6763', '#3b5c4d', '#4c7261', '#5f8976', '#749e8b'];
               return (th.dark ? darkColors : lightColors)[params.dataIndex];
             },
             borderRadius: [3, 3, 0, 0],
@@ -3814,6 +3833,7 @@ async function fetchLiveStatus(initForm = false, forceRefresh = false) {
   try {
     const url = forceRefresh ? '/api/live/status?refresh=1' : '/api/live/status';
     const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     LAST_LIVE_STATUS = data;
     renderLiveControlCenter(data, initForm || !LIVE_CONFIG_INITIALIZED);
@@ -5003,8 +5023,8 @@ function initTaxView(triggerAudit = true) {
           type: 'line',
           data: opNetData,
           showSymbol: false,
-          lineStyle: { width: 1.5, color: '#b45309', type: 'dotted' },
-          itemStyle: { color: '#b45309' },
+          lineStyle: { width: 1.5, color: th.warnColor, type: 'dotted' },
+          itemStyle: { color: th.warnColor },
         },
         {
           name: 'Neto en Bolsillo (Tras IRPF)',
@@ -5020,8 +5040,8 @@ function initTaxView(triggerAudit = true) {
           type: 'line',
           data: spyData,
           showSymbol: false,
-          lineStyle: { width: 1.5, color: '#b91c1c', type: 'dashed' },
-          itemStyle: { color: '#b91c1c' },
+          lineStyle: { width: 1.5, color: th.lossColor, type: 'dashed' },
+          itemStyle: { color: th.lossColor },
         },
       ],
     });

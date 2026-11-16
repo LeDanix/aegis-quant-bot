@@ -31,6 +31,9 @@ docker compose logs -f --tail=80
 
 Cuando veas en los logs que IBC ha completado el inicio de sesión, el socket estará disponible en `127.0.0.1:4002`.
 
+> **Nota sobre tokens semanales de IBKR (`TWS_COLD_RESTART`):**
+> Interactive Brokers caduca el token de Auto-Restart cada ~7 días. La plantilla `.env.ibgateway.example` incluye `TWS_COLD_RESTART=12:00`, que ordena a IBC realizar cada **domingo a las 12:00** (hora local) un reinicio completo con usuario y contraseña para renovar el token semanalmente (en cuentas reales conviene elegir una hora del domingo en la que tengas el móvil cerca para aprobar 2FA). Cada vez que modifiques `.env.ibgateway`, aplica los cambios con `docker compose up -d`.
+
 ## 3. Activar en el Centro de Mando Web (`:8085`)
 
 1. Abre **Configuración** en la web de Aegis-Quant.
