@@ -34,6 +34,10 @@ Cuando veas en los logs que IBC ha completado el inicio de sesión, el socket es
 > **Nota sobre tokens semanales de IBKR (`TWS_COLD_RESTART`):**
 > Interactive Brokers caduca el token de Auto-Restart cada ~7 días. La plantilla `.env.ibgateway.example` incluye `TWS_COLD_RESTART=12:00`, que ordena a IBC realizar cada **domingo a las 12:00** (hora local) un reinicio completo con usuario y contraseña para renovar el token semanalmente (en cuentas reales conviene elegir una hora del domingo en la que tengas el móvil cerca para aprobar 2FA). Cada vez que modifiques `.env.ibgateway`, aplica los cambios con `docker compose up -d`.
 
+> **IMPORTANTE para Cuenta Real (`LIVE_REAL`) — Regla de Sesión Única en IBKR:**
+> Interactive Brokers **no permite** tener el mismo usuario conectado simultáneamente en IB Gateway y en IBKR Mobile / Portal Web (si abres IBKR Mobile con el mismo usuario, puedes expulsar la sesión del bot).
+> Aunque `.env.ibgateway` fija `EXISTING_SESSION_DETECTED_ACTION=primary`, la solución definitiva recomendada por IBKR es crear un **segundo usuario gratuito** en *Client Portal → Settings → Users & Access Rights → Add User* (con permisos de Trading/API) dedicado exclusivamente al bot en `.env.ibgateway`. Así puedes consultar tu cuenta desde IBKR Mobile o la web con tu usuario principal sin desconectar jamás al bot.
+
 ## 3. Activar en el Centro de Mando Web (`:8085`)
 
 1. Abre **Configuración** en la web de Aegis-Quant.

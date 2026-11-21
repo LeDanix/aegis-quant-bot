@@ -42,6 +42,7 @@ except ImportError:  # pragma: no cover - fallback defensivo si el entorno no ti
 from aegis_quant.live.broker_adapter import BaseBrokerAdapter
 from aegis_quant.live.config_store import BotConfigStore
 from aegis_quant.live.order_manager import IdempotentOrderManager
+from aegis_quant.tax.spanish_tax_engine import ECBExchangeRateProvider
 
 IBKR_UNSET_DOUBLE_THRESHOLD = 1e9
 
@@ -86,19 +87,19 @@ IBKR_UCITS_EXECUTION_MAP: dict[str, UcitsInstrumentSpec] = {
     ),
     "TLT": UcitsInstrumentSpec(
         internal_symbol="TLT",
-        broker_symbol="IUSV",
+        broker_symbol="SXRC",
         isin="IE00BFM6TC58",
-        yahoo_eur_ticker="IUSV.DE",
-        issuer="iShares USD Treasury Bond 20+yr UCITS ETF (Acc)",
-        fallback_eur_price=2.70,
+        yahoo_eur_ticker="SXRC.MU",
+        issuer="iShares $ Treasury Bond 20+yr UCITS ETF (Acc)",
+        fallback_eur_price=3.95,
     ),
     "USO": UcitsInstrumentSpec(
         internal_symbol="USO",
         broker_symbol="OD7F",
         isin="GB00B15KXV33",
-        yahoo_eur_ticker="GB00B15KXV33.SG",
+        yahoo_eur_ticker="CRUDP.PA",
         issuer="WisdomTree WTI Crude Oil ETC",
-        fallback_eur_price=16.41,
+        fallback_eur_price=15.10,
     ),
     "ZS": UcitsInstrumentSpec(
         internal_symbol="ZS",
@@ -106,7 +107,7 @@ IBKR_UCITS_EXECUTION_MAP: dict[str, UcitsInstrumentSpec] = {
         isin="GB00B15KY542",
         yahoo_eur_ticker="GB00B15KY542.SG",
         issuer="WisdomTree Soybeans ETC",
-        fallback_eur_price=25.33,
+        fallback_eur_price=25.95,
     ),
     "BTC": UcitsInstrumentSpec(
         internal_symbol="BTC",
@@ -143,6 +144,7 @@ REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
     "IE0032077012": "QQQ",
     # Oro Físico ETC
     "PPFB": "GLD",
+    "EGLN": "GLD",
     "4GLD": "GLD",
     "SGLD": "GLD",
     "8PSG": "GLD",
@@ -150,16 +152,19 @@ REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
     "DE000A0S9GB0": "GLD",
     "IE00B579F325": "GLD",
     # Treasury 20+yr UCITS
+    "SXRC": "TLT",
     "IUSV": "TLT",
     "DTLA": "TLT",
     "IBTL": "TLT",
     "IE00BFM6TC58": "TLT",
     # Petróleo WTI ETC
     "OD7F": "USO",
+    "CRUDP": "USO",
     "CRUD": "USO",
     "GB00B15KXV33": "USO",
     # Soja Agrícola ETC
     "OD7Z": "ZS",
+    "OD7Q": "ZS",
     "SOYB": "ZS",
     "GB00B15KY542": "ZS",
     # Bitcoin Físico ETP
@@ -236,7 +241,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
     _yahoo_eur_cache: dict[str, tuple[float, float]] = {}
     _min_tick_cache: dict[str, float] = {}
 
-    MAX_ORACLE_DIVERGENCE_PCT: float = 1.5
+    MAX_ORACLE_DIVERGENCE_PCT: float = 3.0
     MIN_ORDER_NOTIONAL_EUR: float = 25.0
     CASH_COMMISSION_RESERVE_MIN_EUR: float = 2.50
     CASH_COMMISSION_RESERVE_PCT: float = 0.002
@@ -556,8 +561,10 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         return round(ucits_ref_price_eur * stop_ratio, 2)
 
     @staticmethod
-    def _extract_account_balances(account_values: list[Any], acct_id: str) -> tuple[float, float, str]:
-        """Extrae (NetLiquidation, TotalCashValue, currency) priorizando EUR y luego BASE."""
+    def _extract_cash_and_margin_state(
+        account_values: list[Any], acct_id: str
+    ) -> tuple[float, float, float, bool, str]:
+        """Extrae (NetLiquidation, TotalCashValue, SettledCash, is_margin, currency) priorizando EUR."""
         by_tag_ccy: dict[tuple[str, str], float] = {}
         for av in account_values or []:
             av_acct = str(getattr(av, "account", "") or "").upper()
@@ -565,7 +572,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 continue
             tag = str(getattr(av, "tag", "") or "")
             ccy = str(getattr(av, "currency", "") or "").upper()
-            if tag in ("NetLiquidation", "TotalCashValue", "SettledCash") and ccy:
+            if tag in ("NetLiquidation", "TotalCashValue", "SettledCash", "BuyingPower") and ccy:
                 try:
                     by_tag_ccy[(tag, ccy)] = float(av.value)
                 except (TypeError, ValueError):
@@ -574,14 +581,85 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         for preferred_ccy in ("EUR", "BASE", "USD"):
             if ("NetLiquidation", preferred_ccy) in by_tag_ccy:
                 net_liq = by_tag_ccy[("NetLiquidation", preferred_ccy)]
-                cash = by_tag_ccy.get(
+                has_total = ("TotalCashValue", preferred_ccy) in by_tag_ccy
+                has_settled = ("SettledCash", preferred_ccy) in by_tag_ccy
+                total_cash = by_tag_ccy.get(
                     ("TotalCashValue", preferred_ccy),
                     by_tag_ccy.get(("SettledCash", preferred_ccy), 0.0),
                 )
+                settled_cash = by_tag_ccy.get(("SettledCash", preferred_ccy), total_cash)
+                buying_power = by_tag_ccy.get(("BuyingPower", preferred_ccy), 0.0)
+                # En IBKR, las cuentas Margin exponen BuyingPower > 1.25x NetLiquidation y suelen omitir SettledCash
+                is_margin = (buying_power > max(1.0, net_liq) * 1.25) or (has_total and not has_settled)
                 resolved_ccy = "EUR" if preferred_ccy in ("EUR", "BASE") else preferred_ccy
-                return net_liq, cash, resolved_ccy
+                return net_liq, total_cash, settled_cash, is_margin, resolved_ccy
 
-        return 0.0, 0.0, "EUR"
+        return 0.0, 0.0, 0.0, False, "EUR"
+
+    @classmethod
+    def _extract_account_balances(cls, account_values: list[Any], acct_id: str) -> tuple[float, float, str]:
+        """Extrae (NetLiquidation, TotalCashValue, currency) priorizando EUR y luego BASE."""
+        net_liq, total_cash, _settled, _is_margin, resolved_ccy = cls._extract_cash_and_margin_state(
+            account_values, acct_id
+        )
+        return net_liq, total_cash, resolved_ccy
+
+    @staticmethod
+    def _resolve_custody_symbols(contract: Any) -> tuple[str, str, str, str, bool]:
+        """
+        Resuelve (display_sym, isin, internal_symbol, slot_key, is_aegis_asset) desde un contrato IBKR,
+        comprobando symbol, localSymbol e ISIN (p. ej. EGLN/PPFB, CRUDP/OD7F, SOYB/OD7Q, SXRC).
+        """
+        raw_sym = str(getattr(contract, "symbol", "") or "").strip().upper()
+        local_sym = str(getattr(contract, "localSymbol", "") or raw_sym).strip().upper()
+        sec_id = str(getattr(contract, "secId", "") or "").strip().upper()
+
+        int_sym = (
+            REVERSE_CUSTODY_TO_INTERNAL.get(sec_id)
+            or REVERSE_CUSTODY_TO_INTERNAL.get(local_sym)
+            or REVERSE_CUSTODY_TO_INTERNAL.get(raw_sym)
+        )
+        is_aegis = bool(
+            int_sym
+            or any(
+                s.broker_symbol in (raw_sym, local_sym) or (sec_id and s.isin == sec_id)
+                for s in IBKR_UCITS_EXECUTION_MAP.values()
+            )
+        )
+        resolved_int = int_sym or raw_sym or local_sym
+        is_dxs3 = (
+            raw_sym in ("DXS3", "DBPG")
+            or local_sym in ("DXS3", "DBPG")
+            or sec_id == "LU0322251520"
+            or resolved_int == "DXS3"
+        )
+        slot_key = "DXS3" if is_dxs3 else resolved_int
+        display_sym = local_sym or raw_sym
+        return display_sym, sec_id, resolved_int, slot_key, is_aegis
+
+    @staticmethod
+    def _find_ucits_spec_for_custody(
+        held_sym: str, held_isin: str, held_slot: str, fallback_px: float
+    ) -> UcitsInstrumentSpec:
+        """Devuelve la especificación UCITS oficial correspondiente a una posición en custodia IBKR."""
+        return next(
+            (
+                s
+                for s in IBKR_UCITS_EXECUTION_MAP.values()
+                if (held_isin and s.isin == held_isin)
+                or s.broker_symbol == held_sym
+                or (held_slot == "DXS3" and s.broker_symbol == "DXS3")
+                or (held_slot != "DXS3" and s.internal_symbol == held_slot and s.broker_symbol != "DXS3")
+            ),
+            UcitsInstrumentSpec(
+                internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(held_sym, held_slot),
+                broker_symbol=held_sym,
+                isin=held_isin,
+                yahoo_eur_ticker="",
+                issuer=held_sym,
+                fallback_eur_price=max(1.0, fallback_px),
+            ),
+        )
 
     def test_connection(self) -> tuple[bool, str]:
         cfg = self.store.get_config()
@@ -654,9 +732,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             if abs(qty) <= 1e-6:
                 continue
             contract = getattr(item, "contract", None)
-            raw_sym = str(getattr(contract, "symbol", "") or getattr(contract, "localSymbol", "") or "").upper()
-            sec_id = str(getattr(contract, "secId", "") or "").upper()
-            int_sym = REVERSE_CUSTODY_TO_INTERNAL.get(sec_id) or REVERSE_CUSTODY_TO_INTERNAL.get(raw_sym) or raw_sym
+            raw_sym, sec_id, int_sym, _slot_key, _is_aegis = self._resolve_custody_symbols(contract)
             prev_p = prev_by_broker.get(raw_sym, {})
             if int_sym == "DXS3":
                 int_sym = str(prev_p.get("internal_symbol") or "SPY")
@@ -718,7 +794,20 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 "cash_usd": round(effective_cash, 2),
                 "positions_value_usd": round(pos_val, 2),
                 "total_equity_usd": total_eq,
-                "total_equity_eur": total_eq if ccy == "EUR" else round(total_eq / 1.086, 2),
+                "total_equity_eur": (
+                    total_eq
+                    if ccy == "EUR"
+                    else round(
+                        total_eq
+                        / max(
+                            0.5,
+                            ECBExchangeRateProvider(self.store.data_dir, allow_network=False).get_eur_usd_rate(
+                                datetime.now().strftime("%Y-%m-%d")
+                            ),
+                        ),
+                        2,
+                    )
+                ),
                 "peak_equity_usd": round(peak_eq, 2),
                 "current_dd_pct": curr_dd,
                 "unrealized_pnl_usd": round(unrealized, 2),
@@ -754,8 +843,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         return round(total_comm, 4)
 
     @staticmethod
-    def _wait_for_trade_ack(ib: Any, trade: Any, max_wait_sec: float = 2.5) -> str:
-        """Espera brevemente confirmación/ejecución de IB Gateway sin bloquear el servidor."""
+    def _wait_for_trade_ack(ib: Any, trade: Any, max_wait_sec: float = 3.5) -> str:
+        """Espera brevemente confirmación/ejecución terminal de IB Gateway sin bloquear el servidor."""
         deadline = time.time() + max_wait_sec
         status = ""
         while time.time() < deadline:
@@ -767,7 +856,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             except Exception:
                 break
             status = str(getattr(getattr(trade, "orderStatus", None), "status", "") or "")
-            if status in ("Filled", "Submitted", "PreSubmitted"):
+            if status in ("Filled", "Cancelled", "ApiCancelled", "Inactive"):
                 break
         return (status or "SUBMITTED").upper()
 
@@ -900,46 +989,58 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             collar_bps = base_collar
 
         executed_orders: list[dict[str, Any]] = []
+        pending_exchange_orders: list[dict[str, Any]] = []
         rejected_orders: list[dict[str, Any]] = []
-        target_meta_by_broker: dict[str, dict[str, Any]] = {}
+        target_meta_by_slot: dict[str, dict[str, Any]] = {}
 
         try:
             with self._ib_session(cfg) as (ib, acct_id):
-                net_liq, available_cash, _ = self._extract_account_balances(ib.accountValues(), acct_id)
+                net_liq, total_cash, settled_cash, is_margin, _ = self._extract_cash_and_margin_state(
+                    ib.accountValues(), acct_id
+                )
+                available_cash = total_cash if is_margin else min(total_cash, settled_cash)
                 deployable_eur = self._compute_deployable_capital(net_liq, cfg)
+                try:
+                    if hasattr(ib, "reqAllOpenOrders"):
+                        ib.reqAllOpenOrders()
+                except Exception:
+                    pass
                 open_refs = {
                     str(getattr(getattr(t, "order", None), "orderRef", "") or "") for t in (ib.openTrades() or [])
                 }
 
-                # Inventario actual en custodia IBKR por ticker e ISIN
-                custody_map: dict[str, tuple[int, Any, float]] = {}
+                # Inventario actual en custodia IBKR indexado por slot canónico (soporta symbol/localSymbol/ISIN)
+                custody_map: dict[str, tuple[int, Any, float, str, str, bool]] = {}
                 for p_item in ib.portfolio() or []:
                     qty_int = int(round(float(getattr(p_item, "position", 0.0) or 0.0)))
                     if qty_int <= 0:
                         continue
                     con = getattr(p_item, "contract", None)
-                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
+                    disp_sym, held_isin, _int_sym, slot_key, is_aegis = self._resolve_custody_symbols(con)
                     avg_px = float(getattr(p_item, "averageCost", 0.0) or 0.0)
-                    custody_map[sym] = (qty_int, con, avg_px)
+                    custody_map[slot_key] = (qty_int, con, avg_px, disp_sym, held_isin, is_aegis)
+
+                ucits_by_slot: dict[str, tuple[UcitsInstrumentSpec, dict[str, Any]]] = {}
+                for _b_sym, (spec, info) in ucits_plan.items():
+                    slot_key = "DXS3" if info.get("original_direction") == "SHORT" else spec.internal_symbol
+                    ucits_by_slot[slot_key] = (spec, info)
 
                 sell_queue: list[dict[str, Any]] = []
                 buy_queue: list[dict[str, Any]] = []
 
-                # 1. Posiciones en custodia que deben cerrarse por completo (no están en ucits_plan)
-                for held_sym, (held_qty, held_con, held_avg_px) in custody_map.items():
-                    if held_sym in ucits_plan:
+                # 1. Posiciones en custodia que deben cerrarse por completo (no están en ucits_by_slot)
+                for held_slot, (
+                    held_qty,
+                    held_con,
+                    held_avg_px,
+                    held_sym,
+                    held_isin,
+                    is_aegis_asset,
+                ) in custody_map.items():
+                    if held_slot in ucits_by_slot:
                         continue
-                    held_isin = str(getattr(held_con, "secId", "") or "").upper()
                     # Seguridad Patrimonial: El bot JAMÁS debe tocar ni liquidar activos personales
                     # del usuario ajenos al catálogo oficial de Aegis-Quant.
-                    is_aegis_asset = (
-                        held_sym in REVERSE_CUSTODY_TO_INTERNAL
-                        or held_isin in REVERSE_CUSTODY_TO_INTERNAL
-                        or any(
-                            s.broker_symbol == held_sym or s.isin == held_isin
-                            for s in IBKR_UCITS_EXECUTION_MAP.values()
-                        )
-                    )
                     if not is_aegis_asset:
                         self.store.append_log(
                             f"Activo ajeno a Aegis-Quant ignorado en custodia: {held_sym} ({held_isin or 'Sin ISIN'}). "
@@ -948,17 +1049,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         )
                         continue
 
-                    spec_exit = next(
-                        (s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.broker_symbol == held_sym),
-                        UcitsInstrumentSpec(
-                            internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(held_sym, held_sym),
-                            broker_symbol=held_sym,
-                            isin=held_isin,
-                            yahoo_eur_ticker="",
-                            issuer=held_sym,
-                            fallback_eur_price=max(1.0, held_avg_px),
-                        ),
-                    )
+                    spec_exit = self._find_ucits_spec_for_custody(held_sym, held_isin, held_slot, held_avg_px)
                     q_con, min_tick = (
                         self._qualify_ucits_contract(ib, spec_exit, cfg) if spec_exit.isin else (held_con, 0.01)
                     )
@@ -984,7 +1075,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     )
 
                 # 2. Calcular deltas enteros para cada activo del plan objetivo
-                for b_sym, (spec, info) in ucits_plan.items():
+                for slot_key, (spec, info) in ucits_by_slot.items():
+                    b_sym = spec.broker_symbol
                     q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg)
                     if q_con is None:
                         self.store.append_log(
@@ -999,7 +1091,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     w = float(info["weight"])
                     target_notional = deployable_eur * w
                     target_shares = IdempotentOrderManager.calculate_discrete_shares(target_notional, ref_px, b_sym)
-                    held_qty, _, held_avg_px = custody_map.get(b_sym, (0, None, ref_px))
+                    held_qty, _, held_avg_px, _, _, _ = custody_map.get(
+                        slot_key, (0, None, ref_px, b_sym, spec.isin, True)
+                    )
                     delta = target_shares - held_qty
 
                     raw_stop = float(info.get("stop_price", 0.0) or 0.0)
@@ -1012,7 +1106,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     tac_w = float(info.get("tactical_weight", w if tac_motor else 0.0))
                     core_w = float(info.get("core_weight", max(0.0, w - tac_w)))
 
-                    target_meta_by_broker[b_sym] = {
+                    target_meta_by_slot[slot_key] = {
                         "internal_symbol": info["internal_symbol"],
                         "isin": spec.isin,
                         "motor": info.get("motor", "CORE_BULL"),
@@ -1137,6 +1231,36 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         rejected_orders.append(rej_record)
                         continue
 
+                    if status_str != "FILLED":
+                        notional_pending = round(shares_to_send * lmt_px, 2)
+                        if is_buy:
+                            available_cash = max(0.0, available_cash - notional_pending)
+                        pending_exchange_orders.append(
+                            {
+                                "time": now_str,
+                                "broker": self.broker_label,
+                                "client_order_id": client_oid,
+                                "symbol": spec.broker_symbol,
+                                "isin": spec.isin,
+                                "currency": "EUR",
+                                "side": "SELL" if ord_req["is_full_close"] else ord_req["side"],
+                                "qty": shares_to_send,
+                                "price": round(lmt_px, 4),
+                                "limit_price": lmt_px,
+                                "notional_usd": notional_pending,
+                                "commission_eur": 0.0,
+                                "motor": ord_req["motor"],
+                                "reason": ord_req["reason"],
+                                "status": status_str,
+                            }
+                        )
+                        self.store.append_log(
+                            f"Orden {client_oid} enviada al libro IBKR ({status_str}) para {spec.broker_symbol}; "
+                            "pendiente de ejecución antes de anotar en libro fiscal.",
+                            "INFO",
+                        )
+                        continue
+
                     avg_fill = float(getattr(getattr(trade, "orderStatus", None), "avgFillPrice", 0.0) or 0.0)
                     exec_px = avg_fill if _is_valid_price(avg_fill) else lmt_px
                     comm_eur = self._extract_commission_eur(trade)
@@ -1144,7 +1268,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
                     if is_buy:
                         available_cash = max(0.0, available_cash - notional_eur - comm_eur)
-                    else:
+                    elif is_margin:
+                        # En cuenta Cash (T+1/T+2), no reutilizar de inmediato efectivo no liquidado de ventas hoy
                         available_cash += max(0.0, notional_eur - comm_eur)
 
                     order_record: dict[str, Any] = {
@@ -1162,7 +1287,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         "commission_eur": comm_eur,
                         "motor": ord_req["motor"],
                         "reason": ord_req["reason"],
-                        "status": "FILLED" if status_str == "FILLED" else status_str,
+                        "status": "FILLED",
                     }
                     if not is_buy and ord_req["avg_entry_px"] > 0:
                         entry_px = float(ord_req["avg_entry_px"])
@@ -1189,7 +1314,14 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         # Refrescar custodia real tras el envío y enriquecer metadatos tácticos/stops
         updated_state = self.get_portfolio_snapshot()
         for pos in updated_state.get("positions", []):
-            meta = target_meta_by_broker.get(str(pos.get("broker_symbol", "")).upper())
+            pos_bsym = str(pos.get("broker_symbol", "")).upper()
+            pos_isin = str(pos.get("isin", "")).upper()
+            pos_slot = (
+                "DXS3"
+                if (pos_bsym in ("DXS3", "DBPG") or pos_isin == "LU0322251520")
+                else str(pos.get("internal_symbol", "")).upper()
+            )
+            meta = target_meta_by_slot.get(pos_slot)
             if meta:
                 pos.update(meta)
 
@@ -1199,9 +1331,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 float(updated_state["account"].get("realized_pnl_usd", 0.0)) + realized_delta, 2
             )
 
-        updated_state["orders_history"] = (executed_orders + rejected_orders + updated_state.get("orders_history", []))[
-            :100
-        ]
+        updated_state["orders_history"] = (
+            executed_orders + pending_exchange_orders + rejected_orders + updated_state.get("orders_history", [])
+        )[:100]
         if rejected_orders:
             updated_state["last_rejected_orders"] = rejected_orders
         else:
@@ -1211,8 +1343,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         self._append_eur_ledger_entries(executed_orders, now_str)
 
         rej_suffix = f" ({len(rejected_orders)} rechazada(s))" if rejected_orders else ""
+        pend_suffix = f" ({len(pending_exchange_orders)} pendiente(s) en libro)" if pending_exchange_orders else ""
         msg = (
-            f"{self.broker_label}: {len(executed_orders)} órdenes procesadas{rej_suffix} | "
+            f"{self.broker_label}: {len(executed_orders)} órdenes ejecutadas{pend_suffix}{rej_suffix} | "
             f"{len(updated_state.get('positions', []))} posiciones UCITS en custodia."
         )
         self.store.append_log(msg, "SUCCESS" if not rejected_orders else "WARN")
@@ -1247,15 +1380,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     if shares <= 0:
                         continue
                     con = getattr(p_item, "contract", None)
-                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
-                    isin = str(getattr(con, "secId", "") or "").upper()
+                    sym, isin, _int_sym, slot_key, is_aegis_asset = self._resolve_custody_symbols(con)
 
                     # Seguridad Patrimonial: El bot JAMÁS debe liquidar activos personales ajenos a Aegis-Quant
-                    is_aegis_asset = (
-                        sym in REVERSE_CUSTODY_TO_INTERNAL
-                        or isin in REVERSE_CUSTODY_TO_INTERNAL
-                        or any(s.broker_symbol == sym or s.isin == isin for s in IBKR_UCITS_EXECUTION_MAP.values())
-                    )
                     if not is_aegis_asset:
                         self.store.append_log(
                             f"Cierre de emergencia: Activo ajeno a Aegis-Quant ignorado en custodia: {sym} ({isin or 'Sin ISIN'}). "
@@ -1267,17 +1394,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     avg_px = float(getattr(p_item, "averageCost", 0.0) or 0.0)
                     mkt_px = float(getattr(p_item, "marketPrice", 0.0) or avg_px)
 
-                    spec = next(
-                        (s for s in IBKR_UCITS_EXECUTION_MAP.values() if s.broker_symbol == sym),
-                        UcitsInstrumentSpec(
-                            internal_symbol=REVERSE_CUSTODY_TO_INTERNAL.get(sym, sym),
-                            broker_symbol=sym,
-                            isin=isin,
-                            yahoo_eur_ticker="",
-                            issuer=sym,
-                            fallback_eur_price=max(0.5, mkt_px),
-                        ),
-                    )
+                    spec = self._find_ucits_spec_for_custody(sym, isin, slot_key, mkt_px)
                     q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg) if spec.isin else (con, 0.01)
                     if q_con is None:
                         q_con = con
@@ -1360,13 +1477,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 aegis_positions: list[str] = []
                 for p in portfolio_items:
                     con = getattr(p, "contract", None)
-                    sym = str(getattr(con, "symbol", "") or getattr(con, "localSymbol", "") or "").upper()
-                    isin = str(getattr(con, "secId", "") or "").upper()
-                    is_aegis = (
-                        sym in REVERSE_CUSTODY_TO_INTERNAL
-                        or isin in REVERSE_CUSTODY_TO_INTERNAL
-                        or any(s.broker_symbol == sym or s.isin == isin for s in IBKR_UCITS_EXECUTION_MAP.values())
-                    )
+                    sym, _isin, _int_sym, _slot_key, is_aegis = self._resolve_custody_symbols(con)
                     if is_aegis:
                         aegis_positions.append(sym)
 

@@ -113,6 +113,14 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
+    "EGLN": {
+        "ucits_ticker": "EGLN",
+        "primary_ucits": "EGLN",
+        "isin": "IE00B4ND3602",
+        "issuer": "iShares Physical Gold ETC",
+        "venue": "SMART / FWB2",
+        "currency": "EUR",
+    },
     "SGLD": {
         "ucits_ticker": "SGLD",
         "primary_ucits": "SGLD",
@@ -153,6 +161,14 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "venue": "Tradegate (TGATE)",
         "currency": "EUR",
     },
+    "SXRC": {
+        "ucits_ticker": "SXRC",
+        "primary_ucits": "SXRC",
+        "isin": "IE00BFM6TC58",
+        "issuer": "iShares USD Treasury Bond 20+yr UCITS ETF (Acc)",
+        "venue": "SMART / GETTEX2",
+        "currency": "EUR",
+    },
     "USO": {
         "ucits_ticker": "CRUD / OD7F",
         "primary_ucits": "CRUD",
@@ -167,6 +183,14 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "isin": "GB00B15KXV33",
         "issuer": "WisdomTree WTI Crude Oil ETC",
         "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
+    "CRUDP": {
+        "ucits_ticker": "CRUDP",
+        "primary_ucits": "CRUDP",
+        "isin": "GB00B15KXV33",
+        "issuer": "WisdomTree WTI Crude Oil ETC",
+        "venue": "SMART / SBF",
         "currency": "EUR",
     },
     "OD7F": {
@@ -199,6 +223,14 @@ UCITS_CATALOG: dict[str, dict[str, str]] = {
         "isin": "GB00B15KY542",
         "issuer": "WisdomTree Soybeans ETC",
         "venue": "Tradegate (TGATE)",
+        "currency": "EUR",
+    },
+    "OD7Q": {
+        "ucits_ticker": "OD7Q",
+        "primary_ucits": "OD7Q",
+        "isin": "GB00B15KY542",
+        "issuer": "WisdomTree Soybeans ETC",
+        "venue": "SMART / GETTEX2",
         "currency": "EUR",
     },
     "DXS3": {
