@@ -91,11 +91,11 @@ class TestBearMarketShortStrategy(unittest.TestCase):
         self.assertEqual(stop_d, 5.5)
 
     def test_moderate_risk_cap_on_m3_short_weight(self):
-        """MetaLabelRiskManager caps M3_BEAR_SHORT position weight at 35% moderate risk limit."""
+        """MetaLabelRiskManager caps M3_BEAR_SHORT position weight at 45% balanced risk limit."""
         rm = MetaLabelRiskManager(base_risk_pct=2.5, max_tactical_weight=0.55)
         w = rm.compute_tactical_weight(stop_distance_pct=2.0, meta_confidence=1.2, engine_id="M3_BEAR_SHORT")
-        self.assertLessEqual(w, 0.35)
-        self.assertEqual(w, 0.35)
+        self.assertLessEqual(w, 0.45)
+        self.assertEqual(w, 0.45)
 
     def test_exit_on_short_stop_loss(self):
         """Short exit triggers when bar High rises to or above stop price."""

@@ -21,7 +21,7 @@ class MetaLabelRiskManager:
         target_vol_pct: float = 16.0,
         use_meta_confidence: bool = True,
         max_cta_weight: float = 0.40,
-        max_short_weight: float = 0.35,
+        max_short_weight: float = 0.45,
     ):
         self.base_risk_pct = base_risk_pct
         self.max_tactical_weight = max_tactical_weight
@@ -42,7 +42,7 @@ class MetaLabelRiskManager:
         raw_w = (self.base_risk_pct * conf_mult) / eff_stop
         # Balanced risk budget per engine family:
         # - CTA (M4): capped at max_cta_weight (40%) so multi-week trends don't starve fast slots
-        # - Short / Crisis Alpha (M3): capped at max_short_weight (35%) for moderate squeeze risk
+        # - Short / Crisis Alpha (M3): capped at max_short_weight (45%) for optimal Sharpe & slot balance
         if engine_id == "M4_CTA_TREND":
             engine_cap = self.max_cta_weight
         elif engine_id == "M3_BEAR_SHORT":

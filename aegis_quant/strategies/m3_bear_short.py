@@ -19,7 +19,7 @@ Quantitative & Academic Foundation:
 Execution Parameters (Moderate Risk Profile):
 - Direction: SHORT (mapped to UCITS -1x inverse ETF DXS3 in Cash accounts)
 - Target Assets: SPY, QQQ
-- Position Cap: 35% moderate risk cap in MetaLabelRiskManager (base conviction 0.90x)
+- Position Cap: 45% risk cap in MetaLabelRiskManager (base conviction 1.00x)
 - Stop Loss: 2.2x ATR(14) above entry price (min 1.5% distance)
 - Profit Target: Close < SMA(5) or RSI(2) < 20
 - Regime Exit: Close > SMA200 * 1.01 (BEAR_BOUNCE) or Close > SMA50 * 1.01 / VTS < 0.94 (CRISIS_BOUNCE)
@@ -150,7 +150,7 @@ class BearMarketShortStrategy(BaseStrategy):
                     stop_price, stop_dist_pct = self._calculate_stops(b)
                     max_high = b.close
                     entry_reason = reason
-                    meta_conf = self.compute_meta_confidence(b, "SHORT", 0.90)
+                    meta_conf = self.compute_meta_confidence(b, "SHORT", 1.00)
             else:
                 assert entry_bar is not None
                 days = i - entry_idx
@@ -224,5 +224,5 @@ class BearMarketShortStrategy(BaseStrategy):
             stop_distance_pct=round(stop_d, 2),
             target_description=f"Caida hacia SMA(5) ({b.sma5:.2f}) o RSI(2)<20",
             reason=reason,
-            meta_confidence=self.compute_meta_confidence(b, "SHORT", 0.90),
+            meta_confidence=self.compute_meta_confidence(b, "SHORT", 1.00),
         )
