@@ -240,7 +240,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
     _io_lock = threading.RLock()
     _yahoo_eur_cache: dict[str, tuple[float, float]] = {}
     _min_tick_cache: dict[str, float] = {}
+    _last_disconnect_by_key: dict[tuple[str, int, int], float] = {}
 
+    CLIENT_RECONNECT_COOLDOWN_SEC: float = 0.35
     MAX_ORACLE_DIVERGENCE_PCT: float = 3.0
     MIN_ORDER_NOTIONAL_EUR: float = 25.0
     CASH_COMMISSION_RESERVE_MIN_EUR: float = 2.50
@@ -380,12 +382,38 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
         with self._io_lock:
             _ensure_thread_event_loop()
+            endpoint_key = (host, port, client_id)
+            if self._ib_factory is None:
+                last_disc = self._last_disconnect_by_key.get(endpoint_key, 0.0)
+                elapsed = time.monotonic() - last_disc
+                if 0.0 <= elapsed < self.CLIENT_RECONNECT_COOLDOWN_SEC:
+                    time.sleep(self.CLIENT_RECONNECT_COOLDOWN_SEC - elapsed)
+
             ib = self._make_ib_instance()
+            active_cid = client_id
             try:
                 try:
-                    ib.connect(host, port, clientId=client_id, timeout=4.0, readonly=False)
-                except (TimeoutError, asyncio.CancelledError) as exc:
-                    raise TimeoutError(f"Desconectado de {self.broker_label} (Sin respuesta en puerto {port})") from exc
+                    ib.connect(host, port, clientId=active_cid, timeout=4.0, readonly=False)
+                except (TimeoutError, asyncio.CancelledError, ConnectionError, OSError) as exc:
+                    # IB Gateway releases disconnected clientIds asynchronously (Error 326 race).
+                    # Retry once cleanly with an adjacent clientId after brief backoff.
+                    try:
+                        if getattr(ib, "isConnected", lambda: False)():
+                            ib.disconnect()
+                    except Exception:
+                        pass
+                    if self._ib_factory is None:
+                        time.sleep(0.35)
+                    ib = self._make_ib_instance()
+                    active_cid = client_id + 1
+                    try:
+                        ib.connect(host, port, clientId=active_cid, timeout=4.0, readonly=False)
+                    except (TimeoutError, asyncio.CancelledError) as retry_exc:
+                        raise TimeoutError(
+                            f"Desconectado de {self.broker_label} (Sin respuesta en puerto {port})"
+                        ) from retry_exc
+                    except Exception:
+                        raise exc
                 try:
                     # Tipo 3 = Delayed Free Fallback si aún no hay suscripción L1 de pago activa
                     ib.reqMarketDataType(3)
@@ -402,6 +430,7 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         ib.disconnect()
                 except Exception:
                     pass
+                self._last_disconnect_by_key[(host, port, active_cid)] = time.monotonic()
 
     def _qualify_ucits_contract(
         self, ib: Any, spec: UcitsInstrumentSpec, cfg: dict[str, Any]

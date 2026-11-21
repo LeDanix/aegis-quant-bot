@@ -939,6 +939,33 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
         hist = self.store.get_state()["orders_history"]
         self.assertEqual(hist[0]["status"], "SUBMITTED")
 
+    def test_ib_session_retries_with_adjacent_client_id_on_error_326_race(self) -> None:
+        """Verifies _ib_session falls back to clientId + 1 when IB Gateway hasn't released primary clientId yet."""
+        gw = _FakeIBGatewayState(accounts=["DU7654321"], cash_eur=5000.0)
+        seen_cids: list[int] = []
+
+        class _FlakyFirstConnectIBClient(_FakeIBClient):
+            def connect(
+                self, host: str, port: int, clientId: int = 1, timeout: float = 4.0, readonly: bool = False
+            ) -> None:
+                seen_cids.append(clientId)
+                if len(seen_cids) == 1:
+                    raise TimeoutError("Error 326: clientId already in use")
+                super().connect(host, port, clientId=clientId, timeout=timeout, readonly=readonly)
+
+        adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="PAPER",
+            ib_factory=lambda: _FlakyFirstConnectIBClient(gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+        ok, msg = adapter.test_connection()
+        self.assertTrue(ok)
+        self.assertIn("DU7654321", msg)
+        self.assertEqual(seen_cids, [10, 11])
+
 
 if __name__ == "__main__":
     unittest.main()
