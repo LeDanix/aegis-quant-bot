@@ -87,7 +87,7 @@ const MOTOR_META = {
     darkColor: '#ad6666',
     pillCls: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900',
     symbolShape: 'triangle',
-    plainExplanation: 'Régimen bajista confirmado bajo SMA(200) con alta volatilidad. Tras un rebote técnico sobrecomprado de corto plazo, abre cobertura bajista para rentabilizar caídas sistémicas.',
+    plainExplanation: 'Cobertura bajista de riesgo moderado (tope 35%): dispara cortos tras rebotes técnicos sobrecomprados bajo SMA(200) con SMA(20)<SMA(50) o en desplomes rápidos bajo SMA(50) con Backwardation activa (VTS >= 1.00 y VIX >= 22).',
   },
   M4_CTA_TREND: {
     id: 'M4_CTA_TREND',
