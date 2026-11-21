@@ -9,14 +9,14 @@ authors = [
 ]
 dependencies = [
     "requests>=2.34.2",
-    "urllib3>=2.0.0",
+    "urllib3>=2.8.0",
     "ib-async>=2.1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
-    "ruff>=0.8.0",
+    "ruff>=0.17.5",
 ]
 
 [project.scripts]
@@ -26,8 +26,8 @@ aegis-server = "web_app.server:main"
 packages = [{include = "aegis_quant"}]
 
 [tool.poetry.group.dev.dependencies]
-pytest = ">=8.0.0"
-ruff = ">=0.17.3"
+pytest = ">=9.2.0"
+ruff = ">=0.17.5"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -208,7 +208,7 @@ class BotConfigStore:
             "ibkr_paper_port": 4002,
             "ibkr_live_port": 4001,
             "ibkr_client_id": 10,
-            "ibkr_exchange": "GETTEX2",
+            "ibkr_exchange": "SMART",
             "ibkr_limit_collar_bps": 8.0,
             # Fecha de inicio o época del entorno (YYYY-MM-DD); evita perseguir señales previas al reinicio/cambio
             "env_epoch_date": "",

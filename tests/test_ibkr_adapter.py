@@ -851,6 +851,94 @@ class TestIBKRBrokerAdapter(unittest.TestCase):
                 self.assertEqual(len(sent), 2)
                 self.assertIn("CONEXION IBKR RESTABLECIDA", sent[1])
 
+    def test_custody_alias_matching_egln_crudp_sxrc_prevents_duplicates_and_orphans(self) -> None:
+        """Verifica resolución de custodia aunque IBKR devuelva symbol distinto al localSymbol y sin secId."""
+        gw = _FakeIBGatewayState(accounts=["DU7654321"], cash_eur=5000.0)
+        # GLD en custodia como symbol='EGLN', localSymbol='PPFB', secId='' (típico en ib.portfolio)
+        gw.positions["EGLN"] = _FakePortfolioItem(
+            contract=_FakeContract(symbol="EGLN", localSymbol="PPFB", secId="", currency="EUR", conId=257200855),
+            position=30.0,
+            marketPrice=68.70,
+            marketValue=2061.0,
+            averageCost=68.00,
+        )
+        # USO en custodia como symbol='CRUDP', localSymbol='OD7F', secId='' -> debe cerrarse al no estar en targets
+        gw.positions["CRUDP"] = _FakePortfolioItem(
+            contract=_FakeContract(symbol="CRUDP", localSymbol="OD7F", secId="", currency="EUR", conId=42921884),
+            position=40.0,
+            marketPrice=15.10,
+            marketValue=604.0,
+            averageCost=14.80,
+        )
+
+        adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="PAPER",
+            ib_factory=lambda: _FakeIBClient(gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+        # Objetivo: ~27% GLD (~30 uds a 68.70 € sobre 7665 € total) -> no debe recomprar PPFB y debe vender OD7F
+        ok, orders, _ = adapter.execute_target_weights(
+            {"GLD": {"weight": 0.27, "direction": "LONG", "motor": "M4_CTA_TREND"}},
+            "Reconciliación aliases UCITS",
+        )
+        self.assertTrue(ok)
+        buy_syms = [o["symbol"] for o in orders if o["side"] == "BUY"]
+        sell_syms = [o["symbol"] for o in orders if o["side"] == "SELL"]
+        self.assertEqual(buy_syms, [])
+        self.assertIn("OD7F", sell_syms)
+
+    def test_cash_account_settled_cash_and_submitted_orders_not_in_fiscal_ledger(self) -> None:
+        """Verifica que cuenta Cash respeta SettledCash y órdenes SUBMITTED no entran al ledger AEAT."""
+        gw = _FakeIBGatewayState(accounts=["U1234567"], cash_eur=5000.0)
+
+        class _CashSubmittedIBClient(_FakeIBClient):
+            def accountValues(self) -> list[_FakeAccountValue]:
+                return [
+                    _FakeAccountValue("U1234567", "NetLiquidation", "5000.00", "EUR"),
+                    _FakeAccountValue("U1234567", "TotalCashValue", "5000.00", "EUR"),
+                    _FakeAccountValue("U1234567", "SettledCash", "200.00", "EUR"),
+                    _FakeAccountValue("U1234567", "BuyingPower", "200.00", "EUR"),
+                ]
+
+            def placeOrder(self, contract: Any, order: Any) -> _FakeTrade:
+                sym = str(getattr(contract, "symbol", "") or "")
+                qty = int(getattr(order, "totalQuantity", 0))
+                lmt_px = float(getattr(order, "lmtPrice", 0.0))
+                self.gw.placed_orders_log.append((str(order.action), sym, qty, lmt_px, str(order.orderRef)))
+                return _FakeTrade(
+                    contract=contract,
+                    order=order,
+                    orderStatus=_FakeOrderStatus(status="Submitted", avgFillPrice=0.0),
+                    fills=[],
+                )
+
+        adapter = IBKRBrokerAdapter(
+            self.store,
+            self.latest_prices_usd,
+            mode="LIVE_REAL",
+            ib_factory=lambda: _CashSubmittedIBClient(gw),
+            tcp_probe=lambda _h, _p, _t: True,
+            enable_yahoo_oracle=False,
+        )
+        with patch.object(adapter, "_wait_for_trade_ack", return_value="SUBMITTED"):
+            ok, orders, msg = adapter.execute_target_weights(
+                {"SPY": {"weight": 0.80, "direction": "LONG", "motor": "CORE_BULL"}},
+                "Test Cash Settled + Submitted",
+            )
+        self.assertTrue(ok)
+        # Solo debe pedir acciones dentro de SettledCash=200 EUR (200 - 2.50 reserve = 197.50 -> ~11 uds SPYL, no ~236!)
+        self.assertEqual(len(gw.placed_orders_log), 1)
+        self.assertLessEqual(gw.placed_orders_log[0][2], 12)
+        # Al quedar SUBMITTED (no FILLED), no entra en executed_orders ni en ledger fiscal
+        self.assertEqual(orders, [])
+        self.assertIn("pendiente(s) en libro", msg)
+        self.assertFalse(os.path.exists(self.store.get_ledger_path()))
+        hist = self.store.get_state()["orders_history"]
+        self.assertEqual(hist[0]["status"], "SUBMITTED")
+
 
 if __name__ == "__main__":
     unittest.main()
