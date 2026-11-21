@@ -185,8 +185,8 @@ Dedicada al seguimiento visual y cuantitativo del universo de los 6 ETFs operado
 Contiene la verificación científica del algoritmo durante los últimos 20 años de historia bursátil:
 
 ### Subpestaña 1: Equity y Motores
-- Curva de capital compuesta que muestra el crecimiento auditado (2007–2026) de una cuenta base de **$10.000 hasta $594.173 brutos** (**$486.886 netos** descontando 5 bps de fricción en IBKR, **22,91% CAGR**, **Sharpe 1,69**) bajo la arquitectura de **Doble Contador**, superpuesta directamente contra la referencia de **Reloj Único 15:55 NY ($551.068 · Sharpe 1,35)** y frente al **S&P 500 Buy & Hold ($53.457 · 8,84% CAGR)**.
-- Gráfica de Drawdown subyacente que demuestra cómo Aegis-Quant limita la caída máxima al **-15,71%** (mejorando el `-16,73%` sin Centinela intradía), frente al **-56,47%** sufrido por el S&P 500 en 2008.
+- Curva de capital compuesta que muestra el crecimiento auditado (2007–2026) de una cuenta base de **$10.000 hasta $638.949 brutos** (**$518.248 netos** descontando 5 bps de fricción en IBKR, **23,29% CAGR**, **Sharpe 1,75**) bajo la arquitectura de **Doble Contador**, superpuesta directamente contra la referencia de **Reloj Único 15:55 NY ($589.438 · Sharpe 1,39)** y frente al **S&P 500 Buy & Hold ($48.795 · 8,31% CAGR)**.
+- Gráfica de Drawdown subyacente que demuestra cómo Aegis-Quant limita la caída máxima al **-16,28%** (mejorando el `-16,94%` sin Centinela intradía), frente al **-56,47%** sufrido por el S&P 500 en 2008.
 - Selector de filtros por motor y visualización en escala lineal o logarítmica.
 
 ### Subpestaña 2: Estrategia (4 Módulos de Fundamentos + Fichas Interactivas M1–M6)
@@ -204,8 +204,8 @@ Contiene la verificación científica del algoritmo durante los últimos 20 año
 - Sensibilidad a costes de fricción (0 a 35 puntos básicos de spread y comisiones).
 - Tabla de rentabilidad año a año con cálculo de Alpha generado frente al S&P 500.
 
-### Subpestaña 4: Simulador e Histórico de 809 Operaciones
-- Tabla completa y filtrable de todas y cada una de las **809 operaciones** ejecutadas por el modelo de Doble Contador desde 2007, con fecha de entrada, precio, stop asignado, fecha de salida, duración en días, resultado % y capital tras la operación.
+### Subpestaña 4: Simulador e Histórico de 873 Operaciones
+- Tabla completa y filtrable de todas y cada una de las **873 operaciones** ejecutadas por el modelo de Doble Contador desde 2007, con fecha de entrada, precio, stop asignado, fecha de salida, duración en días, resultado % y capital tras la operación.
 
 ### Subpestaña 5: Módulo Fiscal Automático AEAT / IRPF
 Motor de liquidación tributaria oficial para inversores en España:

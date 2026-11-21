@@ -5,6 +5,35 @@ El formato sigue las directrices de [Keep a Changelog](https://keepachangelog.co
 
 ---
 
+## [0.9.3] — 2026-11-21
+
+### Quantitative Strategy: Motor 3 Bear Crisis Short v2
+* **Fast-Crisis Backwardation Bounce Short (`aegis_quant/strategies/m3_bear_short.py`):**
+  - Added fast-crisis short entries on overbought bounces below `SMA(50)` during active Backwardation (`VIX/VIX3M >= 1.00`), without waiting for a lagging Death Cross.
+  - Calibrated optimal **45% short risk cap** in `MetaLabelRiskManager` (`aegis_quant/risk/meta_kelly_sizer.py`) to maximize Sharpe ratio and tactical slot balance.
+  - Updated interactive M3 strategy modal (`web_app/static/motor_examples.json`) with a real 2025 `QQQ` crisis trade example.
+
+### IBKR Gateway Resilience, Custody Safety & Tax Hardening
+* **Error 326 ClientId Race Prevention (`aegis_quant/live/ibkr_adapter.py`):**
+  - Added reconnection cooldown and adjacent `clientId` retry logic to eliminate Error 326 disconnects after rapid gateway restarts.
+* **UCITS Custody & Cash Safety (`aegis_quant/live/ibkr_adapter.py`, `aegis_quant/tax/spanish_tax_engine.py`):**
+  - Hardened UCITS custody alias resolution, `SettledCash` protection, and `SMART` order routing compliance.
+  - Fixed IBKR timeout crashes and introduced weekly cold restart scheduling and watchdog outage alerts.
+
+### Unified Versioning & Web Dashboard Synchronization
+* **Single Source of Truth (`0.9.3`):**
+  - Unified version `0.9.3` across `pyproject.toml`, `aegis_quant/__init__.py`, `/api/live/status` (`app_version`), `web_app/server.py`, and the web header badge (`#app-version-badge`) with cache-busted static assets (`?v=0.9.3`).
+  - Added `tests/test_version_sync.py` to enforce cross-repository version consistency in CI.
+* **Audited Metrics & UI Refresh (`web_app/index.html`, `web_app/static/app.js`, `data/aegis_backtest_summary.json`):**
+  - Regenerated the 2007–2026 historical backtest through `2026-11-20` with Motor 3 v2 (`$638,949` gross / `$518,248` net at 5 bps, `23.29%` CAGR, `-16.28%` Max DD, `1.75` Sharpe, `873` trades).
+  - Connected Dual-Clock study tables, S&P 500 reference sub-labels, and M1–M6 modal statistics dynamically to `/api/summary` with synchronized fallback values.
+  - Refined matte dark mode styling, added visual refresh feedback, and clarified broker connection status indicators.
+
+### Dependencies & Maintenance
+* Updated `urllib3 >= 2.8.0`, `pytest >= 9.2.0`, and `ruff >= 0.17.5` in `pyproject.toml`.
+
+---
+
 ## [0.9.2] — 2026-11-08
 
 ### Telegram Bot API Integration & Dual Notification Architecture

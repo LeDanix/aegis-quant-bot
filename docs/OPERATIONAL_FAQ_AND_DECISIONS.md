@@ -255,12 +255,12 @@ Una duda natural al operar un bot cuantitativo es pensar que evaluar entradas ca
 3. **Experimento Real con Velas de 1 Hora (2025–2026):** Al ejecutar el motor de reversión sobre barras de 1H (7 evaluaciones diarias en vez de 1), las operaciones en `SPY` se dispararon de **19 a 135 trades (+610%)**, hundiendo la rentabilidad neta del **`+16,61%` al `+5,50%`** por falsas señales intradía, degradación de horquillas en Tradegate y activación masiva del bloqueo fiscal de pérdidas por la regla española de los 2 meses (`Art. 33.5.f LIRPF`).
 
 ### B. Estudio Empírico Completo (2007–2026): Comparativa de las 5 Arquitecturas Horarias
-Auditando las 5.240 sesiones bursátiles entre enero de 2007 y octubre de 2026 sobre una cuenta inicial de **`$10,000`** con la cartera completa **Modo 3 Élite (6 Motores + Core VTS + Bitcoin cap 15%)**:
+Auditando las sesiones bursátiles entre enero de 2007 y noviembre de 2026 sobre una cuenta inicial de **`$10,000`** con la cartera completa **Modo 3 Élite (6 Motores con M3 v2 cap 45% + Core VTS + Bitcoin cap 15%)**:
 
 | Arquitectura Horaria Evaluada (2007–2026) | Capital Bruto | Capital Neto (5 bps IBKR) | CAGR Bruto (Neto) | Máx Drawdown | Ratio Sharpe | Sortino | Calmar | Nº Trades | Dictamen |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **1. Doble Contador (`15:55 NY` + Centinela Stops 15m)** | **`$594,173`** | **`$486,886`** | **22,91% (21,68%)** | **-15,71%** | **1,69** | **3,52** | **1,46** | **809** | **ADOPTADA EN PRODUCCIÓN** |
-| **2. Reloj Único 1x/día (Todo a las `15:55 NY`, sin Centinela)** | `$551,068` | `$455,175` | 22,45% (21,27%) | -16,73% | 1,35 | 2,84 | 1,34 | 773 | Sufre colas intradía sin stop activo |
+| **1. Doble Contador (`15:55 NY` + Centinela Stops 15m)** | **`$638,949`** | **`$518,248`** | **23,29% (22,07%)** | **-16,28%** | **1,75** | **3,54** | **1,43** | **873** | **ADOPTADA EN PRODUCCIÓN** |
+| **2. Reloj Único 1x/día (Todo a las `15:55 NY`, sin Centinela)** | `$589,438` | `$481,644` | 22,79% (21,61%) | -16,94% | 1,39 | 3,34 | 1,35 | 838 | Sufre colas intradía sin stop activo |
 | **3. Entradas `15:55 NY` + Take-Profit y Stop Intradía** | `$410,120` | `$304,913` | 20,61% (18,91%) | -16,92% | 1,51 | 3,08 | 1,22 | 841 | Corta ganancias antes de consolidar cierre |
 | **4. Escaneo Continuo Intradía Total (Entradas + Salidas)** | `$330,115` | `$226,702` | 19,34% (17,15%) | -17,75% | 1,41 | 2,79 | 1,09 | 1.029 | Sobreoperativa (+33% trades) y menor alfa |
 | **5. Ejecución Apertura Siguiente (`09:30 NY`)** | `$144,619` | `$108,917` | 14,44% (12,77%) | -23,74% | 0,96 | 1,89 | 0,61 | 811 | Pierde el 85,5% del rebote nocturno |

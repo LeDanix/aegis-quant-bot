@@ -46,8 +46,8 @@
   </script>
 
   <!-- Hojas de estilo compiladas localmente (100% autónomas, sin dependencia de CDNs externos) -->
-  <link rel="stylesheet" href="/static/tailwind.css?v=20261112b" />
-  <link rel="stylesheet" href="/static/mobile.css?v=20261112b" />
+  <link rel="stylesheet" href="/static/tailwind.css?v=0.9.3" />
+  <link rel="stylesheet" href="/static/mobile.css?v=0.9.3" />
   <script src="/static/echarts.min.js?v=5.5.0"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -67,7 +67,7 @@
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
               <h1 class="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">Aegis-Quant</h1>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">v0.9.1</span>
+              <span id="app-version-badge" class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300 border border-brand-200 dark:border-brand-800">v0.9.3</span>
             </div>
             <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate font-medium">Modo 3 Élite 6 Motores + VTS</p>
           </div>
@@ -711,28 +711,28 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Capital Final Bruto ($10k)</span>
-            <div id="perf-kpi-final" class="kpi-num text-base sm:text-xl font-bold text-brand-700 dark:text-brand-300 font-mono mt-0.5">$594,173</div>
-            <span id="perf-kpi-spy-ref" class="text-[10px] text-slate-400 font-mono">vs $53,457 S&amp;P 500</span>
+            <div id="perf-kpi-final" class="kpi-num text-base sm:text-xl font-bold text-brand-700 dark:text-brand-300 font-mono mt-0.5">$638,949</div>
+            <span id="perf-kpi-spy-ref" class="text-[10px] text-slate-400 font-mono">vs $48,795 S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">CAGR Anualizado</span>
-            <div id="perf-kpi-cagr" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">22.91%</div>
-            <span class="text-[10px] text-slate-400 font-mono">vs 8.84% S&amp;P 500</span>
+            <div id="perf-kpi-cagr" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">23.29%</div>
+            <span id="perf-kpi-spy-cagr" class="text-[10px] text-slate-400 font-mono">vs 8.31% S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Máximo Drawdown</span>
-            <div id="perf-kpi-dd" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">-15.71%</div>
-            <span class="text-[10px] text-slate-400 font-mono">vs -56.47% S&amp;P 500</span>
+            <div id="perf-kpi-dd" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">-16.28%</div>
+            <span id="perf-kpi-spy-dd" class="text-[10px] text-slate-400 font-mono">vs -56.47% S&amp;P 500</span>
           </div>
           <div class="panel p-3.5">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Ratios Riesgo/Retorno</span>
-            <div id="perf-kpi-sharpe" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">1.69 Sharpe</div>
-            <span id="perf-kpi-calmar" class="text-[10px] text-slate-400 font-mono">Calmar 1.46 · Sortino 3.52</span>
+            <div id="perf-kpi-sharpe" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">1.75 Sharpe</div>
+            <span id="perf-kpi-calmar" class="text-[10px] text-slate-400 font-mono">Calmar 1.43 · Sortino 3.54</span>
           </div>
           <div class="panel p-3.5 col-span-2 sm:col-span-1">
             <span class="text-[11px] text-slate-500 dark:text-slate-400 font-medium block">Muestra Táctica (6 Motores)</span>
-            <div id="perf-kpi-trades" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">809 trades</div>
-            <span id="perf-kpi-winrate" class="text-[10px] text-slate-400 font-mono">62.7% acierto · PF 1.93</span>
+            <div id="perf-kpi-trades" class="kpi-num text-base sm:text-xl font-bold text-slate-900 dark:text-slate-100 font-mono mt-0.5">873 trades</div>
+            <span id="perf-kpi-winrate" class="text-[10px] text-slate-400 font-mono">62.9% acierto · PF 1.88</span>
           </div>
         </div>
 
@@ -841,7 +841,7 @@
                   Dinámica de Doble Contador (Alfa + Centinela)
                 </h3>
                 <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  <b>Reloj 1 (15:55 NY):</b> Ventana única diaria para entradas, toma de beneficios y rebalanceo Core (capturando el 85.5% del rebote nocturno). <b>Reloj 2 (cada 15 min, 09:45–15:40 NY):</b> Centinela silencioso que vigila stops ATR sin sobreoperar, elevando el Sharpe de <b>1.35 a 1.69</b>.
+                  <b>Reloj 1 (15:55 NY):</b> Ventana única diaria para entradas, toma de beneficios y rebalanceo Core (capturando el 85.5% del rebote nocturno). <b>Reloj 2 (cada 15 min, 09:45–15:40 NY):</b> Centinela silencioso que vigila stops ATR sin sobreoperar, elevando el Sharpe de <b id="dual-clock-sharpe-highlight">1.39 a 1.75</b>.
                 </p>
               </div>
               <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-brand-700 dark:text-brand-300">
@@ -992,7 +992,7 @@
                 <span class="font-bold text-slate-900 dark:text-slate-100 group-hover:text-brand-700 dark:group-hover:text-brand-300 transition">Motor 6: Flujo Institucional Fin de Mes (M6 TOTM)</span>
                 <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">SPY/QQQ</span>
               </div>
-              <p class="text-slate-600 dark:text-slate-300 leading-relaxed">Compra debilidad moderada (RSI(2) &lt; 35) en los últimos 2 días hábiles del mes en Contango previo a las aportaciones sistemáticas de planes de pensiones y nóminas (T+1 a T+4, 70.0% acierto).</p>
+              <p class="text-slate-600 dark:text-slate-300 leading-relaxed">Compra debilidad moderada (RSI(2) &lt; 35) en los últimos 2 días hábiles del mes en Contango previo a las aportaciones sistemáticas de planes de pensiones y nóminas (T+1 a T+4, 69.5% acierto).</p>
             </div>
             <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-semibold text-brand-700 dark:text-brand-300">
               <span>Ver ficha explicativa y velas</span>
@@ -1043,7 +1043,7 @@
         </div>
       </div>
 
-      <!-- SUB-TAB 4: SIMULADOR E HISTÓRICO DE 780 OPERACIONES -->
+      <!-- SUB-TAB 4: SIMULADOR E HISTÓRICO DE OPERACIONES -->
       <div id="perf-view-simulator" class="space-y-4 sm:space-y-6 hidden">
 
         <div class="panel p-4 sm:p-6 space-y-4">
@@ -1069,12 +1069,12 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div class="p-4 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">Capital Final S&amp;P 500 (Buy &amp; Hold)</span>
-              <div id="sim-res-spy" class="kpi-num text-xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">$53,457</div>
+              <div id="sim-res-spy" class="kpi-num text-xl font-bold text-slate-800 dark:text-slate-100 font-mono mt-1">$48,795</div>
             </div>
             <div class="p-4 rounded-md bg-brand-50 dark:bg-slate-800 border border-brand-200 dark:border-brand-800">
               <span class="text-xs text-brand-900 dark:text-brand-200 font-medium">Capital Final Modo 3 Élite · Doble Contador (Neto de Fricción)</span>
-              <div id="sim-res-m3elite" class="kpi-num text-2xl font-bold text-brand-800 dark:text-brand-300 font-mono mt-1">$486,886</div>
-              <div id="sim-res-cagr" class="kpi-num text-xs text-brand-700 dark:text-brand-300 mt-0.5">CAGR Neto Estimado: 21.68% anual</div>
+              <div id="sim-res-m3elite" class="kpi-num text-2xl font-bold text-brand-800 dark:text-brand-300 font-mono mt-1">$518,248</div>
+              <div id="sim-res-cagr" class="kpi-num text-xs text-brand-700 dark:text-brand-300 mt-0.5">CAGR Neto Estimado: 22.07% anual</div>
             </div>
           </div>
         </div>
@@ -1082,7 +1082,7 @@
         <div class="panel p-4 sm:p-6 space-y-4">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-              <h3 id="trades-log-heading" class="text-sm font-bold text-slate-900 dark:text-slate-100">Registro Histórico de Operaciones (809 Operaciones)</h3>
+              <h3 id="trades-log-heading" class="text-sm font-bold text-slate-900 dark:text-slate-100">Registro Histórico de Operaciones (873 Operaciones)</h3>
               <p id="trades-count-label" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
             </div>
 
@@ -2098,6 +2098,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20261116a"></script>
+  <script src="/static/app.js?v=0.9.3"></script>
 </body>
 </html>

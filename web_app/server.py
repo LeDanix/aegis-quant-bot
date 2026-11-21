@@ -2,7 +2,7 @@
 Servidor Web y Centro de Mando REST Orientado a Objetos para Aegis-Quant Studio (web_app/server.py).
 Escucha en 0.0.0.0:8085 (accesible en local http://localhost:8085 y por VPN Tailscale desde el móvil).
 Endpoints:
-  - GET  /api/summary        : Dataset completo de los 4 modos, 6 motores (780 operaciones), robustez y cascada fiscal.
+  - GET  /api/summary        : Dataset completo de los 4 modos, 6 motores tácticos, robustez y cascada fiscal.
   - GET  /api/live/status    : Estado en tiempo real del Bot, cartera, 6 motores tácticos, órdenes y logs.
   - GET  /api/etf/history    : Serie diaria OHLCV, SMA(50/200), RSI(2) y catálogo de los 6 ETFs operativos.
   - GET  /api/tax/live-audit : Auditoría fiscal automática AEAT (FIFO, regla 2 meses, BCE EUR/USD, Modelo 720, Renta WEB F2).
@@ -28,6 +28,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from aegis_quant import __version__
 from aegis_quant.data.etf_chart_service import EtfChartService
 from aegis_quant.live.bot_controller import LiveBotController
 from aegis_quant.tax.spanish_tax_engine import SpanishTaxAuditor
@@ -460,7 +461,7 @@ def run_server(port: int = 8085):
     httpd = ThreadingHTTPServer(server_address, AegisRequestHandler)
     ts_ip = _get_tailscale_ip()
     print("=" * 78)
-    print("AEGIS-QUANT WEB STUDIO & PAPER TRADING CONTROL CENTER ACTIVO")
+    print(f"AEGIS-QUANT v{__version__} WEB STUDIO & PAPER TRADING CONTROL CENTER ACTIVO")
     print(f"  -> Acceso Local PC      : http://localhost:{port}")
     if ts_ip:
         print(f"  -> Acceso Móvil Tailscale: http://{ts_ip}:{port}")

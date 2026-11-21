@@ -391,12 +391,22 @@ function renderHeadlinePerfKpis() {
   setTxt('perf-kpi-final', fmtUSD(Math.round(m.final_equity)));
   setTxt('perf-kpi-spy-ref', `vs ${fmtUSD(Math.round(m.spy_final_equity))} S&P 500`);
   setTxt('perf-kpi-cagr', `${Number(m.cagr_pct).toFixed(2)}%`);
+  if (m.spy_cagr_pct != null) setTxt('perf-kpi-spy-cagr', `vs ${Number(m.spy_cagr_pct).toFixed(2)}% S&P 500`);
   setTxt('perf-kpi-dd', `${Number(m.max_dd_pct).toFixed(2)}%`);
+  if (m.spy_max_dd_pct != null) setTxt('perf-kpi-spy-dd', `vs ${Number(m.spy_max_dd_pct).toFixed(2)}% S&P 500`);
   setTxt('perf-kpi-sharpe', `${Number(m.sharpe).toFixed(2)} Sharpe`);
   setTxt('perf-kpi-calmar', `Calmar ${Number(m.calmar).toFixed(2)} · Sortino ${Number(m.sortino).toFixed(2)}`);
   setTxt('perf-kpi-trades', `${m.total_trades} trades`);
   setTxt('perf-kpi-winrate', `${Number(m.win_rate).toFixed(1)}% acierto · PF ${Number(m.profit_factor).toFixed(2)}`);
   setTxt('trades-log-heading', `Registro Histórico de Operaciones (${m.total_trades} Operaciones)`);
+
+  const dcs = APP_DATA.dual_clock_study;
+  if (dcs && dcs.dual_clock_gross && dcs.single_clock_gross) {
+    setTxt(
+      'dual-clock-sharpe-highlight',
+      `${Number(dcs.single_clock_gross.sharpe).toFixed(2)} a ${Number(dcs.dual_clock_gross.sharpe).toFixed(2)}`
+    );
+  }
 }
 
 function handleWindowResize() {
@@ -1400,7 +1410,7 @@ let MOTOR_EXPLAINER_DATA = null;
 async function loadMotorExplainerData() {
   if (MOTOR_EXPLAINER_DATA) return MOTOR_EXPLAINER_DATA;
   try {
-    const res = await fetch('static/motor_examples.json');
+    const res = await fetch('static/motor_examples.json?v=0.9.3');
     if (res.ok) {
       MOTOR_EXPLAINER_DATA = await res.json();
     }
@@ -1438,10 +1448,19 @@ async function openMotorDetailModal(motorId) {
   const codeEl = document.getElementById('mdm-code');
   if (codeEl) codeEl.textContent = data.code;
 
-  setTxt('mdm-stat-trades', data.trades);
-  setTxt('mdm-stat-winrate', data.winRate);
-  setTxt('mdm-stat-sumret', data.sumRet);
-  setTxt('mdm-stat-pf', data.pf);
+  const liveEngineStats = APP_DATA?.modes?.[ACTIVE_MODE_ID]?.engine_breakdown?.[motorId];
+  if (liveEngineStats) {
+    setTxt('mdm-stat-trades', `${liveEngineStats.trades} operaciones`);
+    setTxt('mdm-stat-winrate', `${Number(liveEngineStats.win_rate).toFixed(1)}%`);
+    const sr = Number(liveEngineStats.sum_ret_pct);
+    setTxt('mdm-stat-sumret', `${sr >= 0 ? '+' : ''}${sr.toFixed(2)}%`);
+    setTxt('mdm-stat-pf', Number(liveEngineStats.profit_factor).toFixed(2));
+  } else {
+    setTxt('mdm-stat-trades', data.trades);
+    setTxt('mdm-stat-winrate', data.winRate);
+    setTxt('mdm-stat-sumret', data.sumRet);
+    setTxt('mdm-stat-pf', data.pf);
+  }
 
   const s = data.sample;
   setTxt('mdm-trade-meta', `${s.sym} · Entrada: ${s.entry} (${s.entryPrice}) -> Salida: ${s.exit} (${s.exitPrice}) · Duración: ${s.days}`);
@@ -1705,7 +1724,26 @@ const STRATEGY_TOPICS = {
     badge: 'Doble Contador 24/7',
     title: 'Dinámica de Doble Contador: Reloj Alfa (15:55 NY) + Centinela Intradía (15m)',
     subtitle: 'Separación Institucional entre Generación de Alfa al Cierre y Control Continuo de Riesgo',
-    render: () => `
+    render: () => {
+      const dcs = APP_DATA?.dual_clock_study || {};
+      const dcGross = dcs.dual_clock_gross || {
+        final_equity: 638948.55,
+        cagr_pct: 23.29,
+        max_dd_pct: -16.28,
+        sharpe: 1.75,
+        total_trades: 873,
+      };
+      const dcNet = dcs.dual_clock_net_realistic || { final_equity: 518247.96 };
+      const scGross = dcs.single_clock_gross || {
+        final_equity: 589438.34,
+        cagr_pct: 22.79,
+        max_dd_pct: -16.94,
+        sharpe: 1.39,
+        total_trades: 838,
+      };
+      const scNet = dcs.single_clock_net_realistic || { final_equity: 481644.13 };
+      const sharpeLiftPct = scGross.sharpe > 0 ? Math.round(((dcGross.sharpe - scGross.sharpe) / scGross.sharpe) * 100) : 26;
+      return `
       <div class="space-y-4 text-xs leading-relaxed">
         <!-- 1. KPIs del Estudio Empírico -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono tabular-nums">
@@ -1719,7 +1757,7 @@ const STRATEGY_TOPICS = {
           </div>
           <div class="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Mejora Ratio Sharpe</span>
-            <span class="font-bold text-brand-700 dark:text-brand-300">1.69 vs 1.35 (+25%)</span>
+            <span class="font-bold text-brand-700 dark:text-brand-300">${Number(dcGross.sharpe).toFixed(2)} vs ${Number(scGross.sharpe).toFixed(2)} (+${sharpeLiftPct}%)</span>
           </div>
           <div class="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
             <span class="text-[10px] text-slate-500 dark:text-slate-400 font-sans block">Prima Nocturna RSI(2)&lt;10</span>
@@ -1771,21 +1809,21 @@ const STRATEGY_TOPICS = {
               <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                 <tr class="bg-brand-50/50 dark:bg-brand-950 font-bold">
                   <td class="p-2 font-sans text-brand-800 dark:text-brand-200">1. Doble Contador (15:55 NY + Centinela Stops)</td>
-                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">$594,173</td>
-                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">$486,886</td>
-                  <td class="p-2 text-right">22.91%</td>
-                  <td class="p-2 text-right">-15.71%</td>
-                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">1.69</td>
-                  <td class="p-2 text-right">809</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">${fmtUSD(Math.round(dcGross.final_equity))}</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">${fmtUSD(Math.round(dcNet.final_equity))}</td>
+                  <td class="p-2 text-right">${Number(dcGross.cagr_pct).toFixed(2)}%</td>
+                  <td class="p-2 text-right">${Number(dcGross.max_dd_pct).toFixed(2)}%</td>
+                  <td class="p-2 text-right text-brand-700 dark:text-brand-300">${Number(dcGross.sharpe).toFixed(2)}</td>
+                  <td class="p-2 text-right">${dcGross.total_trades}</td>
                 </tr>
                 <tr>
                   <td class="p-2 font-sans text-slate-800 dark:text-slate-200">2. Reloj Único 1x/día (Todo a las 15:55 NY)</td>
-                  <td class="p-2 text-right">$551,068</td>
-                  <td class="p-2 text-right">$455,175</td>
-                  <td class="p-2 text-right">22.45%</td>
-                  <td class="p-2 text-right">-16.73%</td>
-                  <td class="p-2 text-right">1.35</td>
-                  <td class="p-2 text-right">773</td>
+                  <td class="p-2 text-right">${fmtUSD(Math.round(scGross.final_equity))}</td>
+                  <td class="p-2 text-right">${fmtUSD(Math.round(scNet.final_equity))}</td>
+                  <td class="p-2 text-right">${Number(scGross.cagr_pct).toFixed(2)}%</td>
+                  <td class="p-2 text-right">${Number(scGross.max_dd_pct).toFixed(2)}%</td>
+                  <td class="p-2 text-right">${Number(scGross.sharpe).toFixed(2)}</td>
+                  <td class="p-2 text-right">${scGross.total_trades}</td>
                 </tr>
                 <tr>
                   <td class="p-2 font-sans text-slate-600 dark:text-slate-400">3. Entradas 15:55 + Take-Profit y Stop Intradía</td>
@@ -1839,7 +1877,8 @@ const STRATEGY_TOPICS = {
           </div>
         </div>
       </div>
-    `
+    `;
+    }
   },
 
   CAPITAL_CONCURRENCY: {
@@ -3901,6 +3940,10 @@ function renderLiveControlCenter(data, populateForm = false) {
   const conn = data.broker_connection || { ok: true, message: '' };
 
   // 1. Indicadores de Cabecera
+  const appVerBadge = document.getElementById('app-version-badge');
+  if (appVerBadge && data.app_version) {
+    appVerBadge.textContent = `v${data.app_version}`;
+  }
   const hdrDot = document.getElementById('hdr-status-dot');
   const hdrStatus = document.getElementById('hdr-status-text');
   const hdrBroker = document.getElementById('hdr-broker-text');

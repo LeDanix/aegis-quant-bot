@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from aegis_quant import __version__
 from aegis_quant.data.market_repository import MarketDataRepository
 from aegis_quant.indicators.quant_feature_engine import QuantFeatureEngine
 from aegis_quant.live.alert_formatters import (
@@ -1421,6 +1422,7 @@ class LiveBotController:
         t_info = self.get_time_info(cfg.get("schedule_time_ny", "15:55"))
 
         return {
+            "app_version": __version__,
             "server_time": t_info["madrid_time"],
             "ny_time": t_info["ny_time"],
             "schedule_time_ny": t_info["schedule_time_ny"],

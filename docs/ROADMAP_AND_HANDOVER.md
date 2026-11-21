@@ -2,7 +2,7 @@
 
 > **CONFIDENTIAL & PROPRIETARY — FOR QUANTITATIVE SYSTEM OPERATORS**
 > *Target Audience: Future System Maintainer & Quantitative Developer*
-> *Last Updated: November 2, 2026*
+> *Last Updated: November 21, 2026 (v0.9.3)*
 
 ---
 
@@ -14,15 +14,15 @@
 
 | Metric | S&P 500 Buy & Hold | Mode 3 Élite · Single-Clock (15:55 NY) | **Mode 3 Élite · Dual-Clock (6 Engines + 15m Sentinel)** |
 | :--- | :---: | :---: | :---: |
-| **Final Gross Equity** ($10k start) | $53,456.89 | $551,068.33 | **$594,173.15** |
-| **Final Net Equity** (5 bps IBKR friction) | N/A | $455,174.88 | **$486,886.14** |
-| **Total Gross Return** | +434.57% | +5,410.68% | **+5,841.73%** |
-| **CAGR (Gross / Net 5 bps)** | 8.84% | 22.45% / 21.27% | **22.91% / 21.68%** |
-| **Maximum Drawdown (Max DD)**| **-56.47%** (2008 Crash) | -16.73% | **-15.71%** |
-| **Win Rate (Tactical Trades)** | N/A | 62.74% (773 trades) | **62.67% (809 trades)** |
-| **Profit Factor** | N/A | 1.94 | **1.93** |
-| **Sharpe / Sortino / Calmar** | 0.54 / N/A / 0.16 | 1.35 / 2.84 / 1.34 | **1.69 / 3.52 / 1.46** |
-| **Bear Markets Beaten** | 0 / 4 | 4 / 4 | **4 / 4 (100%)** |
+| **Final Gross Equity** ($10k start) | $48,794.65 | $589,438.34 | **$638,948.55** |
+| **Final Net Equity** (5 bps IBKR friction) | N/A | $481,644.13 | **$518,247.96** |
+| **Total Gross Return** | +387.95% | +5,794.38% | **+6,289.49%** |
+| **CAGR (Gross / Net 5 bps)** | 8.31% | 22.79% / 21.61% | **23.29% / 22.07%** |
+| **Maximum Drawdown (Max DD)**| **-56.47%** (2008 Crash) | -16.94% | **-16.28%** |
+| **Win Rate (Tactical Trades)** | N/A | 62.41% (838 trades) | **62.89% (873 trades)** |
+| **Profit Factor** | N/A | 1.91 | **1.88** |
+| **Sharpe / Sortino / Calmar** | 0.54 / N/A / 0.15 | 1.39 / 3.34 / 1.35 | **1.75 / 3.54 / 1.43** |
+| **Bear Markets Beaten** | 0 / 5 | 5 / 5 | **4 / 5 (80%)** |
 
 ---
 

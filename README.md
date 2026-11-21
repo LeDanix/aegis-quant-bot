@@ -2,7 +2,7 @@
 
 **Aegis-Quant** is an institutional-grade, white-box quantitative portfolio engine built with strict Object-Oriented Programming (OOP) design patterns. It integrates mean-reversion and cross-asset momentum principles with apex quantitative techniques: **Volatility Term Structure (VTS VIX/VIX3M) regime filtering**, **Target Volatility sizing**, **Cross-Asset Dual Momentum**, and **Meta-Labeling with Fractional Kelly risk management**.
 
-The flagship configuration is **Mode 3 Élite (Dual-Clock Architecture)**, an ensemble of 6 complementary tactical engines (`M1`–`M6`) plus adaptive Dual-Momentum Core and silent intraday ATR stop protection (audited 2007–2026 on `$10,000` initial capital: **`$594,173` gross / `$486,886` net at 5 bps**, **CAGR 22.91%** vs S&P 500 **8.84%**, **Max DD -15.71%** vs **-56.47%**, **Sharpe 1.69**, **Sortino 3.52**, **Calmar 1.46**, **809 trades**).
+The flagship configuration is **Mode 3 Élite (Dual-Clock Architecture)**, an ensemble of 6 complementary tactical engines (`M1`–`M6`) plus adaptive Dual-Momentum Core and silent intraday ATR stop protection (audited 2007–2026 on `$10,000` initial capital: **`$638,949` gross / `$518,248` net at 5 bps**, **CAGR 23.29%** vs S&P 500 **8.31%**, **Max DD -16.28%** vs **-56.47%**, **Sharpe 1.75**, **Sortino 3.54**, **Calmar 1.43**, **873 trades**).
 
 ---
 
@@ -177,7 +177,7 @@ Aegis-Quant separates **Alpha Generation** from **Intraday Tail-Risk Defense** v
    - Runs silently in the background on active NYSE sessions (deliberately skipping the noisy `09:30–09:44 NY` opening auction).
    - **Never opens entries and never cuts winning trades early**: exclusively monitors active tactical `stop_price` levels (`ATR` stops on `M1/M2/M3/M5/M6` and dynamic Donchian/`3xATR` trailing stops on `M4`).
    - When positions are safe, it performs zero orders and emits zero notification spam. If an acute intraday sell-off breaches a tactical stop, it immediately closes **only the tactical tranche** (preserving any shared Core allocation), dispatches a `🔴 OPERACIÓN CERRADA` summary to Signal, and activates a same-day anti-whipsaw cooldown at `15:55 NY`.
-   - **Audited Impact (2007–2026)**: Improves Sharpe Ratio from **1.35 to 1.69 (+25%)**, reduces Max Drawdown from **-16.73% to -15.71%**, and increases net compounded equity (5 bps IBKR friction) from **$455,175 to $486,886**.
+   - **Audited Impact (2007–2026)**: Improves Sharpe Ratio from **1.39 to 1.75 (+26%)**, reduces Max Drawdown from **-16.94% to -16.28%**, and increases net compounded equity (5 bps IBKR friction) from **$481,644 to $518,248**.
 
 ---
 
@@ -198,5 +198,5 @@ All exhaustive architectural, operational, and regulatory documentation is centr
 - **[REQUISITOS_Y_TESTS_FIABILIDAD.md](docs/REQUISITOS_Y_TESTS_FIABILIDAD.md)**: Especificación formal de los 13 requisitos de fiabilidad operativa y UX (hot-swapping de motores, botón de pánico, persistencia atómica, cortafuegos de dos niveles, modo copiloto y Centinela Intradía de Doble Contador), verificados por la suite de tests automatizados.
 - **[OPERATIONAL_FAQ_AND_DECISIONS.md](docs/OPERATIONAL_FAQ_AND_DECISIONS.md)**: Registro histórico y vivo de decisiones cuantitativas, estudio empírico 2007–2026 del Doble Contador, operativa en Tradegate en EUR con órdenes Limit y selección de ETFs UCITS (`SPYL`, `EQQQ`, `4GLD`, `BTCE`, etc.).
 - **[AUDIT_AND_PROPOSALS.md](docs/AUDIT_AND_PROPOSALS.md)**: Auditoría cuantitativa independiente 2007–2026, pruebas de ablación (*leave-one-out*), evaluación empírica de candidatos M6–M9 y dictamen de robustez.
-- **[ROADMAP.md](docs/ROADMAP.md)**: Hoja de ruta estratégica de versiones (v0.9.0 Beta Paper -> v0.9.5 Validación en Sombra -> v1.0.0 Dinero Real en Producción).
+- **[ROADMAP.md](docs/ROADMAP.md)**: Hoja de ruta estratégica de versiones (v0.9.3 Beta Paper -> v0.9.5 Validación en Sombra -> v1.0.0 Dinero Real en Producción).
 - **[ROADMAP_AND_HANDOVER.md](docs/ROADMAP_AND_HANDOVER.md)**: Manual de traspaso técnico, fórmulas matemáticas, gestión de liquidez y protocolo de paso a dinero real.
