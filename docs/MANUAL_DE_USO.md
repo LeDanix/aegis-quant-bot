@@ -70,7 +70,7 @@ flowchart TD
     EvalTactical --> M2Check{"M2: ¿RSI(2) < 20 y VIX<br/>cayendo tras pico >= 20?"}
     M2Check -->|Sí| M2["📊 MOTOR 2: Divergencia VIX (LONG SPY/QQQ)<br/>Agotamiento de coberturas put"]
 
-    EvalTactical --> M3Check{"M3: ¿Close < SMA200 y<br/>rebote sobrecomprado?"}
+    EvalTactical --> M3Check{"M3 v2: ¿Rebote sobrecomprado<br/>bajo SMA200 o en Backwardation?"}
     M3Check -->|Sí| M3["📉 MOTOR 3: Bear Short (SHORT SPY/QQQ)<br/>Crisis Alpha"]
 
     EvalTactical --> M4Check{"M4: ¿Ruptura Donchian 20d<br/>con SMA50 > SMA200?"}

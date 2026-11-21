@@ -1,23 +1,29 @@
 """
-Motor 3: Bear Market Short-Selling / Crisis Alpha Strategy (aegis_quant/strategies/m3_bear_short.py).
+Motor 3: Bear Market & Fast-Crisis Rally Short / Crisis Alpha Strategy
+(aegis_quant/strategies/m3_bear_short.py).
 
 Quantitative & Academic Foundation:
 -----------------------------------
 - Origin & Literature: Victor Sperandeo ('Trader Vic: Methods of a Wall Street Master'),
   Stan Weinstein ('Secrets For Profiting in Bull and Bear Markets'), and Mark Minervini.
-- Core Hypothesis: During structural bear markets (Close < SMA200 and SMA50 < SMA200),
-  counter-trend bounces are driven by short-covering rather than institutional accumulation.
-  Once overbought (RSI(2) > 85 or 3 consecutive up days), upside momentum stalls at
-  overhead supply, initiating violent downward rollovers. Alternatively, breakdown below
-  the 20-day low under high VIX (>22) signals acute liquidity liquidation.
+- Core Hypothesis: During bear markets (Close < SMA200 with short-term trend broken:
+  SMA20 < SMA50, Death Cross, or falling SMA200) or acute volatility-shock selloffs
+  (Close < SMA50 under VIX/VIX3M Backwardation >= 1.00 and VIX >= 22), counter-trend
+  relief rallies are driven by short-covering rather than institutional accumulation.
+  Once overbought (RSI(2) > 80 / 3 up days in bear regime, or RSI(2) > 75 / 2 up days
+  in backwardation crisis), upside momentum stalls at overhead supply and rolls over.
+- Empirical Safety Filter: Direct panic-breakdown chasing is intentionally excluded, as
+  2007-2026 empirical testing demonstrates negative expectancy due to violent short-covering
+  squeezes on oversold candles.
 
-Execution Parameters:
-- Direction: SHORT
+Execution Parameters (Moderate Risk Profile):
+- Direction: SHORT (mapped to UCITS -1x inverse ETF DXS3 in Cash accounts)
 - Target Assets: SPY, QQQ
-- Stop Loss: 2.2x ATR(14) above entry price
-- Regime Filter: Confirmed Bear Market (Close < SMA200 and SMA50 < SMA200)
+- Position Cap: 45% risk cap in MetaLabelRiskManager (base conviction 1.00x)
+- Stop Loss: 2.2x ATR(14) above entry price (min 1.5% distance)
 - Profit Target: Close < SMA(5) or RSI(2) < 20
-- Max Holding Time: 12 trading sessions
+- Regime Exit: Close > SMA200 * 1.01 (BEAR_BOUNCE) or Close > SMA50 * 1.01 / VTS < 0.94 (CRISIS_BOUNCE)
+- Max Holding Time: 10 trading sessions
 """
 
 from aegis_quant.models.market_models import ClosedTrade, EnrichedBar, TradeSignal
@@ -26,49 +32,59 @@ from aegis_quant.strategies.base import BaseStrategy
 
 class BearMarketShortStrategy(BaseStrategy):
     """
-    Motor 3: Bear Market Short-Selling / Crisis Alpha (SHORT en SPY, QQQ).
-    Generates non-correlated positive alpha during severe bear markets (e.g. 2008, 2022).
+    Motor 3 (v2): Bear Market & Crisis Backwardation Short / Crisis Alpha (SHORT on SPY, QQQ).
+    Generates non-correlated crisis alpha both in structural bear markets (2008, 2022) and
+    in acute fast crashes before a lagging Death Cross forms (2018 Q4, 2020 COVID, 2025 Tariffs).
     """
 
     def __init__(self):
         super().__init__(
             engine_id="M3_BEAR_SHORT",
-            engine_name="Motor 3: Bear Market Short / Crisis Alpha (SHORT)",
+            engine_name="Motor 3: Bear & Crisis Rally Short / Crisis Alpha (SHORT)",
             category="crisis_short",
         )
 
     def _check_entry(self, b: EnrichedBar) -> tuple[bool, str, str]:
         """
-        Evaluates bear market conditions and determines entry mode.
+        Evaluates bear-trend and fast-crisis backwardation bounce exhaustion conditions.
 
         Returns:
-            (is_entry, mode_type ['BOUNCE'|'BREAKDOWN'], entry_reason)
+            (is_entry, mode_type ['BEAR_BOUNCE'|'CRISIS_BOUNCE'], entry_reason)
         """
-        is_bear = (b.close < b.sma200) and (b.sma50 < b.sma200 or not b.sma200_rising)
-        if not is_bear or b.atr14 <= 0:
+        if b.atr14 <= 0:
             return False, "", ""
 
-        cond_bounce = (b.rsi2 > 85.0 or b.up_streak >= 3) and b.close < b.sma200 * 0.99 and b.vix_close > 18.0
-        cond_panic = b.close < b.prev_low_20 and b.vix_close > 22.0 and b.rsi2 > 15.0
+        # Regime 1: Bear market bounce exhaustion (no Death-Cross lag; activates once SMA20 < SMA50)
+        in_bear_regime = (b.close < b.sma200 * 0.99) and (
+            b.sma20 < b.sma50 or b.sma50 < b.sma200 or not b.sma200_rising
+        )
+        if in_bear_regime and b.vix_close > 18.0 and (b.rsi2 > 80.0 or b.up_streak >= 3):
+            return (
+                True,
+                "BEAR_BOUNCE",
+                f"Bear Rally Exhaustion: Close<SMA200 + SMA20<SMA50 + RSI(2)={b.rsi2:.1f} + VIX={b.vix_close:.1f}",
+            )
 
-        if cond_bounce:
+        # Regime 2: Fast-crash backwardation dead-cat bounce (catches acute selloffs from highs)
+        in_fast_crisis = (
+            b.close < b.sma50 * 0.99
+            and b.vts_ratio >= 1.00
+            and b.vix_close >= 22.0
+            and (b.rsi2 > 75.0 or b.up_streak >= 2)
+        )
+        if in_fast_crisis:
             return (
                 True,
-                "BOUNCE",
-                f"Bear Rally Exhaustion: Close<SMA200 + RSI(2)={b.rsi2:.1f}>85 + VIX={b.vix_close:.1f}",
+                "CRISIS_BOUNCE",
+                f"Crisis Backwardation Bounce: Close<SMA50 + VTS={b.vts_ratio:.2f} + RSI(2)={b.rsi2:.1f}",
             )
-        if cond_panic:
-            return (
-                True,
-                "BREAKDOWN",
-                f"Bear Breakdown: Ruptura Min 20d ({b.prev_low_20:.2f}) + VIX={b.vix_close:.1f}",
-            )
+
         return False, "", ""
 
     def _calculate_stops(self, b: EnrichedBar) -> tuple[float, float]:
         """Calculates short stop loss price and percentage distance based on 2.2x ATR above close."""
         stop_price = b.close + 2.2 * b.atr14
-        stop_dist_pct = max(1.2, ((stop_price - b.close) / b.close) * 100.0)
+        stop_dist_pct = max(1.5, ((stop_price - b.close) / b.close) * 100.0)
         return stop_price, stop_dist_pct
 
     def _check_exit(
@@ -85,17 +101,17 @@ class BearMarketShortStrategy(BaseStrategy):
             exit_price = (stop_price if b.open < stop_price else b.open) if intraday_stops else b.close
             return True, exit_price, "Stop Loss Bajista ATR (2.2x)"
 
-        if b.close > b.sma200 * 1.01:
+        if mode == "BEAR_BOUNCE" and b.close > b.sma200 * 1.01:
             return True, b.close, "Fin Regimen Bajista (Close > SMA200)"
 
-        if mode == "BOUNCE" and (b.close < b.sma5 or b.rsi2 < 20.0):
+        if mode == "CRISIS_BOUNCE" and (b.close > b.sma50 * 1.01 or b.vts_ratio < 0.94):
+            return True, b.close, "Fin Crisis Backwardation (Close > SMA50 / VTS < 0.94)"
+
+        if b.close < b.sma5 or b.rsi2 < 20.0:
             return True, b.close, f"Target Corto: Cierre < SMA(5) / RSI(2)={b.rsi2:.1f}"
 
-        if mode == "BREAKDOWN" and (b.close > b.sma20 or days >= 15):
-            return True, b.close, "Trailing Stop Bajista (Cierre > SMA20 / 15d)"
-
-        if days >= 12:
-            return True, b.close, "Time Stop Corto: 12 sesiones"
+        if days >= 10:
+            return True, b.close, "Time Stop Corto: 10 sesiones"
 
         return False, b.close, ""
 
@@ -134,7 +150,7 @@ class BearMarketShortStrategy(BaseStrategy):
                     stop_price, stop_dist_pct = self._calculate_stops(b)
                     max_high = b.close
                     entry_reason = reason
-                    meta_conf = self.compute_meta_confidence(b, "SHORT", 1.05)
+                    meta_conf = self.compute_meta_confidence(b, "SHORT", 1.00)
             else:
                 assert entry_bar is not None
                 days = i - entry_idx
@@ -208,5 +224,5 @@ class BearMarketShortStrategy(BaseStrategy):
             stop_distance_pct=round(stop_d, 2),
             target_description=f"Caida hacia SMA(5) ({b.sma5:.2f}) o RSI(2)<20",
             reason=reason,
-            meta_confidence=self.compute_meta_confidence(b, "SHORT", 1.05),
+            meta_confidence=self.compute_meta_confidence(b, "SHORT", 1.00),
         )

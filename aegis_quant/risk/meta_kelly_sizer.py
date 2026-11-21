@@ -21,12 +21,14 @@ class MetaLabelRiskManager:
         target_vol_pct: float = 16.0,
         use_meta_confidence: bool = True,
         max_cta_weight: float = 0.40,
+        max_short_weight: float = 0.45,
     ):
         self.base_risk_pct = base_risk_pct
         self.max_tactical_weight = max_tactical_weight
         self.target_vol_pct = target_vol_pct
         self.use_meta_confidence = use_meta_confidence
         self.max_cta_weight = max_cta_weight
+        self.max_short_weight = max_short_weight
 
     def compute_tactical_weight(
         self,
@@ -38,9 +40,15 @@ class MetaLabelRiskManager:
         eff_stop = max(1.35, stop_distance_pct)
         conf_mult = meta_confidence if self.use_meta_confidence else 1.0
         raw_w = (self.base_risk_pct * conf_mult) / eff_stop
-        # Presupuesto de riesgo equilibrado por familia de motor para que un trade CTA largo
-        # de 30 días nunca bloquee la liquidez de los motores rápidos de 4 días (M1/M2/M3/M5).
-        engine_cap = self.max_cta_weight if engine_id == "M4_CTA_TREND" else self.max_tactical_weight
+        # Balanced risk budget per engine family:
+        # - CTA (M4): capped at max_cta_weight (40%) so multi-week trends don't starve fast slots
+        # - Short / Crisis Alpha (M3): capped at max_short_weight (45%) for optimal Sharpe & slot balance
+        if engine_id == "M4_CTA_TREND":
+            engine_cap = self.max_cta_weight
+        elif engine_id == "M3_BEAR_SHORT":
+            engine_cap = min(self.max_tactical_weight, self.max_short_weight)
+        else:
+            engine_cap = self.max_tactical_weight
         if symbol == "BTC":
             engine_cap = min(engine_cap, 0.15)
         min_w = 0.05 if symbol == "BTC" else 0.15
