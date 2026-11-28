@@ -27,7 +27,7 @@ packages = [{include = "aegis_quant"}]
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=9.2.0"
-ruff = ">=0.17.5"
+ruff = ">=0.17.6"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
