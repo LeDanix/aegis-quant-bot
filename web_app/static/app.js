@@ -3635,11 +3635,20 @@ function renderTacticalEnginesCard(data, cfg) {
   const openTrades = (Array.isArray(tac?.open_trades) ? tac.open_trades : []).filter((t) => !t.unadopted);
 
   if (openTrades.length === 0) {
+    const livePositions = LAST_LIVE_STATUS?.state?.positions || [];
+    const liveAcct = LAST_LIVE_STATUS?.state?.account || {};
+    const liveEq = Number(liveAcct.total_equity_usd || 0);
+    const liveCash = Number(liveAcct.cash_usd || 0);
+    const liveCashPct = liveEq > 0 ? Math.max(0, Math.min(100, (liveCash / liveEq) * 100)) : 100;
+    const emptyMsg =
+      livePositions.length > 0
+        ? `Sin operaciones tácticas etiquetadas · ${livePositions.length} ${livePositions.length === 1 ? 'posición activa' : 'posiciones activas'} en custodia (${liveCashPct.toFixed(1)}% liquidez)`
+        : 'Sin operaciones tácticas abiertas en este entorno · Capital al 100% en liquidez';
     bodyEl.innerHTML = `
       <div class="p-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
         <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
           <span class="w-2 h-2 rounded-full bg-brand-600 shrink-0"></span>
-          <span class="font-medium">Sin operaciones tácticas abiertas en este entorno · Capital al 100% en liquidez</span>
+          <span class="font-medium">${emptyMsg}</span>
         </div>
       </div>
     `;
@@ -4227,6 +4236,8 @@ function renderLiveControlCenter(data, populateForm = false) {
         .map((o) => {
           const isBuy = String(o.side || '').includes('BUY');
           const isRejected = o.status === 'REJECTED';
+          const isExpired = o.status === 'EXPIRED';
+          const isPending = o.status === 'SUBMITTED' || o.status === 'PRESUBMITTED' || o.status === 'PENDINGSUBMIT';
           const isCancelled = o.status === 'CANCELLED' || o.status === 'APICANCELLED' || o.status === 'INACTIVE';
           let sideCls = isBuy ? 'text-brand-700 dark:text-brand-300' : 'text-amber-700 dark:text-amber-400';
           if (isRejected) sideCls = 'text-rose-700 dark:text-rose-400';
@@ -4234,6 +4245,10 @@ function renderLiveControlCenter(data, populateForm = false) {
           let statusBadge = `<span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-bold border border-brand-200 dark:border-brand-800">${escHtml(o.status)}</span>`;
           if (isRejected) {
             statusBadge = `<span class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold border border-rose-300 dark:border-rose-800" title="${escHtml(o.error_message || o.reason || '')}">RECHAZADA</span>`;
+          } else if (isExpired) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold border border-slate-300 dark:border-slate-700" title="${escHtml(o.reason || '')}">EXPIRADA</span>`;
+          } else if (isPending) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-300 dark:border-amber-800">PENDIENTE</span>`;
           } else if (isCancelled) {
             statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold border border-amber-300 dark:border-amber-800">CANCELADA</span>`;
           }
@@ -4264,6 +4279,8 @@ function renderLiveControlCenter(data, populateForm = false) {
         .map((o) => {
           const isBuy = String(o.side || '').includes('BUY');
           const isRejected = o.status === 'REJECTED';
+          const isExpired = o.status === 'EXPIRED';
+          const isPending = o.status === 'SUBMITTED' || o.status === 'PRESUBMITTED' || o.status === 'PENDINGSUBMIT';
           const isCancelled = o.status === 'CANCELLED' || o.status === 'APICANCELLED' || o.status === 'INACTIVE';
           let sidePill = isBuy
             ? 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-200'
@@ -4275,6 +4292,10 @@ function renderLiveControlCenter(data, populateForm = false) {
           let statusBadge = `<span class="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-950 text-brand-800 dark:text-brand-200 text-[10px] font-mono font-bold">${escHtml(o.status)}</span>`;
           if (isRejected) {
             statusBadge = `<span class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-mono font-bold border border-rose-300 dark:border-rose-800">RECHAZADA</span>`;
+          } else if (isExpired) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-mono font-bold border border-slate-300 dark:border-slate-700">EXPIRADA</span>`;
+          } else if (isPending) {
+            statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-bold border border-amber-300 dark:border-amber-800">PENDIENTE</span>`;
           } else if (isCancelled) {
             statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-mono font-bold border border-amber-300 dark:border-amber-800">CANCELADA</span>`;
           }

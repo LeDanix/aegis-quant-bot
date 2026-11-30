@@ -140,6 +140,18 @@ class LiveBotController:
             "summary": res.summary_message,
         }
 
+    @staticmethod
+    def _trade_is_in_custody(trade: dict[str, Any], custody_symbols: set[str]) -> bool:
+        """Comprueba si una operación táctica está respaldada por custodia real (incluyendo cortos vía DXS3)."""
+        sym = str(trade.get("symbol", "")).upper()
+        if sym and sym in custody_symbols:
+            return True
+        direction = str(trade.get("direction", "LONG")).upper()
+        engine_id = str(trade.get("engine_id", "")).upper()
+        if (direction == "SHORT" or engine_id == "M3_BEAR_SHORT") and "DXS3" in custody_symbols:
+            return True
+        return False
+
     def _reconcile_tactical_trades_with_positions(self, state: dict[str, Any]) -> None:
         """Garantiza que ninguna señal táctica figure como abierta si no está en custodia real."""
         if not self.tactical_status_cache:
@@ -160,15 +172,17 @@ class LiveBotController:
 
         current_open = self.tactical_status_cache.get("open_trades", [])
         reconciled_open: list[dict[str, Any]] = []
-        unadopted = list(self.tactical_status_cache.get("unadopted_trades", []))
-        existing_unadopted_keys = {(u.get("symbol"), u.get("engine_id"), u.get("entry_date")) for u in unadopted}
+        reconciled_keys: set[tuple[Any, Any, Any]] = set()
+        prev_unadopted = list(self.tactical_status_cache.get("unadopted_trades", []))
+        unadopted: list[dict[str, Any]] = []
+        existing_unadopted_keys: set[tuple[Any, Any, Any]] = set()
 
         for ot in current_open:
-            sym = str(ot.get("symbol", "")).upper()
-            if sym in custody_symbols:
+            key = (ot.get("symbol"), ot.get("engine_id"), ot.get("entry_date"))
+            if self._trade_is_in_custody(ot, custody_symbols):
                 reconciled_open.append(ot)
+                reconciled_keys.add(key)
             else:
-                key = (ot.get("symbol"), ot.get("engine_id"), ot.get("entry_date"))
                 if key not in existing_unadopted_keys:
                     ot_copy = dict(ot)
                     ot_copy["unadopted"] = True
@@ -177,6 +191,22 @@ class LiveBotController:
                     )
                     unadopted.append(ot_copy)
                     existing_unadopted_keys.add(key)
+
+        # Re-adoptar operaciones marcadas temporalmente como no adoptadas (p.ej. por latencia post-fill en IBKR)
+        # si la custodia real ahora confirma la posición (incluyendo cortos M3 vía DXS3).
+        for u in prev_unadopted:
+            key = (u.get("symbol"), u.get("engine_id"), u.get("entry_date"))
+            if key in reconciled_keys:
+                continue
+            if self._trade_is_in_custody(u, custody_symbols):
+                u_copy = dict(u)
+                u_copy["unadopted"] = False
+                u_copy.pop("unadopted_reason", None)
+                reconciled_open.append(u_copy)
+                reconciled_keys.add(key)
+            elif key not in existing_unadopted_keys:
+                unadopted.append(u)
+                existing_unadopted_keys.add(key)
 
         self.tactical_status_cache["open_trades"] = reconciled_open
         self.tactical_status_cache["unadopted_trades"] = unadopted
@@ -604,7 +634,7 @@ class LiveBotController:
         for ot in open_trades:
             entry_d = str(ot.get("entry_date", "") or "")
             sym = str(ot.get("symbol", "")).upper()
-            if sym not in custody_symbols:
+            if not self._trade_is_in_custody(ot, custody_symbols):
                 if env_epoch and entry_d and entry_d < env_epoch:
                     ot["unadopted"] = True
                     ot["unadopted_reason"] = (

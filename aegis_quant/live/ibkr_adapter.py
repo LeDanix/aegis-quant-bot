@@ -743,10 +743,15 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
     def get_portfolio_snapshot(self) -> dict[str, Any]:
         cfg = self.store.get_config()
         state = self.store.get_state()
+        open_trades: list[Any] = []
         try:
             with self._ib_session(cfg) as (ib, acct_id):
                 net_liq, cash, ccy = self._extract_account_balances(ib.accountValues(), acct_id)
                 portfolio_items = list(ib.portfolio() or [])
+                try:
+                    open_trades = list(ib.openTrades() or [])
+                except Exception:
+                    open_trades = []
         except Exception:
             # Si IB Gateway está apagado, conservar el último estado local sin sobrescribir ni lanzar excepción
             return state
@@ -843,6 +848,30 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 "total_return_pct": tot_ret,
             }
         )
+        # Reconciliar órdenes pendientes (SUBMITTED / PRESUBMITTED) que ya expiraron en IBKR
+        live_open_refs = {
+            str(getattr(getattr(t, "order", None), "orderRef", "") or "").strip()
+            for t in open_trades
+            if str(getattr(getattr(t, "orderStatus", None), "status", "") or "").upper()
+            in ("SUBMITTED", "PRESUBMITTED", "PENDINGSUBMIT")
+        }
+        held_broker_syms = {str(p.get("broker_symbol", "")).upper() for p in positions}
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        for ord_h in state.get("orders_history", []):
+            st_upper = str(ord_h.get("status", "")).upper()
+            if st_upper not in ("SUBMITTED", "PRESUBMITTED", "PENDINGSUBMIT"):
+                continue
+            oid_ref = str(ord_h.get("client_order_id", "") or "").strip()
+            if oid_ref and oid_ref in live_open_refs:
+                continue
+            ord_day = str(ord_h.get("time", ""))[:10]
+            ord_sym = str(ord_h.get("symbol", "")).upper()
+            if ord_day < today_str or ord_sym not in held_broker_syms:
+                ord_h["status"] = "EXPIRED"
+                exp_note = "Orden DAY no ejecutada / expirada en mercado"
+                if exp_note not in str(ord_h.get("reason", "")):
+                    ord_h["reason"] = f"{ord_h.get('reason', '')} [{exp_note}]".strip()
+
         state["positions"] = positions
         self.store.save_state(state)
         return state
@@ -1340,8 +1369,69 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
             self.store.append_log(err, "ERROR")
             return False, executed_orders, err
 
-        # Refrescar custodia real tras el envío y enriquecer metadatos tácticos/stops
+        # Refrescar custodia real tras el envío y enriquecer metadatos tácticos/stops.
+        # IBKR puede tardar 1-3s en reflejar una compra recién ejecutada en ib.portfolio().
+        filled_buy_orders = [o for o in executed_orders if str(o.get("side", "")).upper() == "BUY"]
+        filled_buy_syms = {str(o.get("symbol", "")).upper() for o in filled_buy_orders}
         updated_state = self.get_portfolio_snapshot()
+        if filled_buy_syms:
+            for _ in range(2):
+                present_syms = {str(p.get("broker_symbol", "")).upper() for p in updated_state.get("positions", [])}
+                if filled_buy_syms.issubset(present_syms):
+                    break
+                time.sleep(1.5)
+                updated_state = self.get_portfolio_snapshot()
+
+            # Fallback defensivo: si IBKR aún no propagó un BUY ya confirmado como FILLED,
+            # proyectarlo en memoria para no perder metadatos tácticos ni reportar 100% liquidez.
+            present_syms = {str(p.get("broker_symbol", "")).upper() for p in updated_state.get("positions", [])}
+            total_eq_ref = float(updated_state.get("account", {}).get("total_equity_usd", 0.0) or 0.0)
+            added_val = 0.0
+            for buy_ord in filled_buy_orders:
+                b_sym = str(buy_ord.get("symbol", "")).upper()
+                if b_sym in present_syms:
+                    continue
+                b_isin = str(buy_ord.get("isin", "")).upper()
+                slot_k = (
+                    "DXS3"
+                    if (b_sym in ("DXS3", "DBPG") or b_isin == "LU0322251520")
+                    else REVERSE_CUSTODY_TO_INTERNAL.get(b_sym, b_sym)
+                )
+                meta = target_meta_by_slot.get(slot_k, {})
+                mkt_val = float(buy_ord.get("notional_usd", 0.0) or 0.0)
+                qty_filled = float(buy_ord.get("qty", 0.0) or 0.0)
+                px_filled = float(buy_ord.get("price", 0.0) or 0.0)
+                synth_pos: dict[str, Any] = {
+                    "internal_symbol": meta.get("internal_symbol", slot_k),
+                    "broker_symbol": b_sym,
+                    "isin": b_isin or meta.get("isin", ""),
+                    "currency": "EUR",
+                    "direction": "LONG",
+                    "motor": meta.get("motor", buy_ord.get("motor", self.broker_label)),
+                    "tactical_motor": meta.get("tactical_motor", ""),
+                    "stop_price": float(meta.get("stop_price", 0.0)),
+                    "internal_stop_price": float(meta.get("internal_stop_price", 0.0)),
+                    "tactical_weight_pct": float(meta.get("tactical_weight_pct", 0.0)),
+                    "core_weight_pct": float(meta.get("core_weight_pct", 0.0)),
+                    "reason": meta.get("reason", buy_ord.get("reason", "")),
+                    "qty": round(qty_filled, 4),
+                    "avg_entry_price": round(px_filled, 4),
+                    "current_price": round(px_filled, 4),
+                    "market_value_usd": round(mkt_val, 2),
+                    "weight_pct": round((mkt_val / max(1.0, total_eq_ref)) * 100.0, 1) if total_eq_ref > 0 else 0.0,
+                    "unrealized_pnl_usd": 0.0,
+                    "unrealized_pnl_pct": 0.0,
+                    "opened_at": now_str,
+                }
+                updated_state.setdefault("positions", []).append(synth_pos)
+                added_val += mkt_val
+            if added_val > 0.0:
+                acct = updated_state.setdefault("account", {})
+                cur_pos_val = float(acct.get("positions_value_usd", 0.0) or 0.0)
+                cur_cash = float(acct.get("cash_usd", 0.0) or 0.0)
+                acct["positions_value_usd"] = round(cur_pos_val + added_val, 2)
+                acct["cash_usd"] = round(max(0.0, cur_cash - added_val), 2)
+
         for pos in updated_state.get("positions", []):
             pos_bsym = str(pos.get("broker_symbol", "")).upper()
             pos_isin = str(pos.get("isin", "")).upper()
