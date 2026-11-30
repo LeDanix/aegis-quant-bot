@@ -131,6 +131,7 @@ IBKR_UCITS_EXECUTION_MAP: dict[str, UcitsInstrumentSpec] = {
 REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
     # S&P 500 UCITS
     "SPYL": "SPY",
+    "SP5A": "SPY",
     "SXR8": "SPY",
     "CSPX": "SPY",
     "VUAA": "SPY",
@@ -145,6 +146,7 @@ REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
     # Oro Físico ETC
     "PPFB": "GLD",
     "EGLN": "GLD",
+    "SGLN": "GLD",
     "4GLD": "GLD",
     "SGLD": "GLD",
     "8PSG": "GLD",
@@ -175,6 +177,7 @@ REVERSE_CUSTODY_TO_INTERNAL: dict[str, str] = {
     # Inverso S&P 500 (-1x) para M3_BEAR_SHORT en cuenta Cash
     "DXS3": "DXS3",
     "DBPG": "DXS3",
+    "XSPS": "DXS3",
     "LU0322251520": "DXS3",
 }
 
@@ -244,9 +247,11 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
     CLIENT_RECONNECT_COOLDOWN_SEC: float = 0.35
     MAX_ORACLE_DIVERGENCE_PCT: float = 3.0
+    EVENING_ORACLE_DIVERGENCE_PCT: float = 8.0
     MIN_ORDER_NOTIONAL_EUR: float = 25.0
     CASH_COMMISSION_RESERVE_MIN_EUR: float = 2.50
     CASH_COMMISSION_RESERVE_PCT: float = 0.002
+    EVENING_OPEN_VENUES: tuple[str, ...] = ("TGATE", "FWB2", "SWB2", "GETTEX2", "GETTEX")
 
     def __init__(
         self,
@@ -432,15 +437,52 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     pass
                 self._last_disconnect_by_key[(host, port, active_cid)] = time.monotonic()
 
+    @staticmethod
+    def _is_european_evening_session() -> bool:
+        """True entre 17:30 y 22:55 Europe/Madrid (Xetra/Milán cerrados; Tradegate/Gettex/FWB2 abiertos)."""
+        try:
+            now_m = datetime.now(ZoneInfo("Europe/Madrid"))
+            mins = now_m.hour * 60 + now_m.minute
+            return (17 * 60 + 30) <= mins < (22 * 60 + 55)
+        except Exception:
+            return False
+
+    @staticmethod
+    def _contract_closes_before_evening(ib: Any, contract: Any) -> bool:
+        """Detecta si el contrato calificado (p.ej. SMART anclado a BVME.ETF en ZS) cierra antes de las 21:55 CET."""
+        prim = str(getattr(contract, "primaryExchange", "") or "").upper()
+        exch = str(getattr(contract, "exchange", "") or "").upper()
+        if exch == "SMART" and prim == "BVME.ETF":
+            return True
+        try:
+            if hasattr(ib, "reqContractDetails"):
+                details = ib.reqContractDetails(contract)
+                if details:
+                    hours_str = str(getattr(details[0], "tradingHours", "") or "")
+                    # Formato IBKR: "20261201:0904-20261201:1840;..."
+                    for seg in hours_str.split(";"):
+                        if "-" in seg:
+                            close_part = seg.split("-", 1)[1]
+                            if ":" in close_part:
+                                hhmm = close_part.split(":", 1)[1][:4]
+                                if hhmm.isdigit():
+                                    return int(hhmm) < 2200
+        except Exception:
+            pass
+        return False
+
     def _qualify_ucits_contract(
         self, ib: Any, spec: UcitsInstrumentSpec, cfg: dict[str, Any]
     ) -> tuple[Any | None, float]:
-        """Califica un contrato UCITS en EUR por ISIN probando el venue preferido y fallbacks seguros."""
+        """Califica un contrato UCITS en EUR por ISIN probando el venue preferido y fallbacks abiertos en horario vespertino."""
         preferred = str(cfg.get("ibkr_exchange", "SMART") or "SMART").strip().upper()
         venues: list[str] = []
-        for v in (preferred, "SMART", "IBIS2", "IBIS", "GETTEX2", "GETTEX", "TGATE"):
+        for v in (preferred, "SMART", "TGATE", "FWB2", "SWB2", "GETTEX2", "GETTEX", "IBIS2", "IBIS"):
             if v and v not in venues:
                 venues.append(v)
+
+        is_evening = self._is_european_evening_session()
+        fallback_contract: tuple[Any, float] | None = None
 
         for venue in venues:
             candidate = self._build_stock_contract(spec, venue)
@@ -452,7 +494,14 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 q_contract = qualified_list[0]
                 if int(getattr(q_contract, "conId", 0) or 0) > 0:
                     min_tick = self._resolve_min_tick(ib, q_contract, spec.isin)
+                    # En horario vespertino (17:30-22:55 CET), si SMART cierra antes de las 22:00
+                    # (ej. ZS/SOYB anclado a BVME.ETF que cierra a las 18:40), preferir TGATE/FWB2/GETTEX2.
+                    if is_evening and venue == "SMART" and self._contract_closes_before_evening(ib, q_contract):
+                        fallback_contract = (q_contract, min_tick)
+                        continue
                     return q_contract, min_tick
+        if fallback_contract is not None:
+            return fallback_contract
         return None, 0.01
 
     def _resolve_min_tick(self, ib: Any, contract: Any, isin: str) -> float:
@@ -496,8 +545,8 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         return 0.0
 
     @staticmethod
-    def _extract_ibkr_ticker_price(ticker: Any) -> float:
-        """Extrae el mejor precio EUR disponible de un Ticker de ib_async (mid bid/ask -> market -> last -> close)."""
+    def _extract_ibkr_ticker_price(ticker: Any, side: str = "") -> float:
+        """Extrae el mejor precio EUR de un Ticker de ib_async (ask en BUY / bid en SELL -> mid -> market -> last -> close)."""
         if ticker is None:
             return 0.0
         bid = getattr(ticker, "bid", None)
@@ -505,6 +554,11 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         if _is_valid_price(bid) and _is_valid_price(ask):
             b_f, a_f = float(bid), float(ask)
             if a_f >= b_f and ((a_f - b_f) / b_f) <= 0.03:
+                side_up = side.upper()
+                if side_up == "BUY":
+                    return round(a_f, 4)
+                if side_up == "SELL":
+                    return round(b_f, 4)
                 return round((b_f + a_f) / 2.0, 4)
 
         if hasattr(ticker, "marketPrice"):
@@ -521,14 +575,16 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                 return round(float(val), 4)
         return 0.0
 
-    def resolve_execution_price_eur(self, ib: Any, contract: Any, spec: UcitsInstrumentSpec) -> tuple[float, str]:
+    def resolve_execution_price_eur(
+        self, ib: Any, contract: Any, spec: UcitsInstrumentSpec, side: str = ""
+    ) -> tuple[float, str]:
         """Resuelve y valida cruzadamente el precio de referencia en EUR antes de emitir una LimitOrder."""
         ib_px = 0.0
         try:
             if hasattr(ib, "reqTickers"):
                 tickers = ib.reqTickers(contract)
                 if tickers:
-                    ib_px = self._extract_ibkr_ticker_price(tickers[0])
+                    ib_px = self._extract_ibkr_ticker_price(tickers[0], side=side)
         except Exception:
             ib_px = 0.0
 
@@ -536,13 +592,20 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
 
         if ib_px > 0.0 and yahoo_px > 0.0:
             div_pct = abs(ib_px - yahoo_px) / yahoo_px * 100.0
-            if div_pct > self.MAX_ORACLE_DIVERGENCE_PCT:
+            # Tras el cierre de Xetra/Euronext (17:30 CET), Yahoo deja de actualizar muchos ETFs EUR;
+            # ampliamos el umbral de seguridad a 8% para no bloquear entradas válidas en tardes volátiles de Wall Street.
+            max_div = (
+                self.EVENING_ORACLE_DIVERGENCE_PCT
+                if self._is_european_evening_session()
+                else self.MAX_ORACLE_DIVERGENCE_PCT
+            )
+            if div_pct > max_div:
                 return (
                     0.0,
                     (
                         f"GUARDIA DE ORÁCULO ACTIVADA en {spec.broker_symbol}: "
                         f"IBKR ({ib_px:.2f} €) difiere un {div_pct:.2f}% de Yahoo ({yahoo_px:.2f} €) "
-                        f"(máx {self.MAX_ORACLE_DIVERGENCE_PCT:.1f}%). Orden bloqueada por seguridad."
+                        f"(máx {max_div:.1f}%). Orden bloqueada por seguridad."
                     ),
                 )
             return ib_px, "IBKR+Yahoo validado"
@@ -1034,21 +1097,15 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         ucits_plan = self._translate_targets_to_ucits_plan(filtered_targets)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # Collar dinámico Tradegate: tras el cierre de Xetra (17:30 CET),
-        # las horquillas se ensanchan; aumentamos el collar a 12 bps (o +4 bps) para asegurar ejecución.
+        # Collar dinámico vespertino: tras el cierre de Xetra (17:30 CET),
+        # las horquillas de ETCs/inversos se ensanchan; ampliamos a 20 bps para cruzar el libro sin quedar colgados.
         base_collar = float(cfg.get("ibkr_limit_collar_bps", 8.0) or 8.0)
-        try:
-            now_madrid = datetime.now(ZoneInfo("Europe/Madrid"))
-            is_evening = (
-                now_madrid.hour > 17 or (now_madrid.hour == 17 and now_madrid.minute >= 30)
-            ) and now_madrid.hour < 22
-            collar_bps = max(base_collar, 12.0) if is_evening else base_collar
-        except Exception:
-            collar_bps = base_collar
+        collar_bps = max(base_collar, 20.0) if self._is_european_evening_session() else base_collar
 
         executed_orders: list[dict[str, Any]] = []
         pending_exchange_orders: list[dict[str, Any]] = []
         rejected_orders: list[dict[str, Any]] = []
+        blocked_alerts: list[dict[str, Any]] = []
         target_meta_by_slot: dict[str, dict[str, Any]] = {}
 
         try:
@@ -1113,9 +1170,26 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     )
                     if q_con is None:
                         q_con = held_con
-                    ref_px, px_note = self.resolve_execution_price_eur(ib, q_con, spec_exit)
+                    ref_px, px_note = self.resolve_execution_price_eur(ib, q_con, spec_exit, side="SELL")
                     if ref_px <= 0.0:
                         self.store.append_log(px_note, "ERROR")
+                        blocked_alerts.append(
+                            {
+                                "time": now_str,
+                                "broker": self.broker_label,
+                                "symbol": spec_exit.broker_symbol,
+                                "isin": spec_exit.isin,
+                                "currency": "EUR",
+                                "side": "SELL",
+                                "qty": held_qty,
+                                "price": round(held_avg_px, 4),
+                                "notional_usd": round(held_qty * held_avg_px, 2),
+                                "motor": "REBALANCE",
+                                "reason": px_note,
+                                "status": "BLOCKED",
+                                "error_message": px_note,
+                            }
+                        )
                         continue
                     sell_queue.append(
                         {
@@ -1137,13 +1211,47 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     b_sym = spec.broker_symbol
                     q_con, min_tick = self._qualify_ucits_contract(ib, spec, cfg)
                     if q_con is None:
-                        self.store.append_log(
-                            f"No se pudo calificar {spec.broker_symbol} ({spec.isin}) en IBKR.", "ERROR"
+                        q_err = f"No se pudo calificar {spec.broker_symbol} ({spec.isin}) en IBKR."
+                        self.store.append_log(q_err, "ERROR")
+                        blocked_alerts.append(
+                            {
+                                "time": now_str,
+                                "broker": self.broker_label,
+                                "symbol": spec.broker_symbol,
+                                "isin": spec.isin,
+                                "currency": "EUR",
+                                "side": "BUY",
+                                "qty": 0,
+                                "price": 0.0,
+                                "notional_usd": 0.0,
+                                "motor": str(info.get("motor", "CORE_BULL")),
+                                "reason": q_err,
+                                "status": "BLOCKED",
+                                "error_message": q_err,
+                            }
                         )
                         continue
+                    # Dimensionar participaciones sobre precio medio (mid) y cruzar ask/bid al calcular el límite
                     ref_px, px_note = self.resolve_execution_price_eur(ib, q_con, spec)
                     if ref_px <= 0.0:
                         self.store.append_log(px_note, "ERROR")
+                        blocked_alerts.append(
+                            {
+                                "time": now_str,
+                                "broker": self.broker_label,
+                                "symbol": spec.broker_symbol,
+                                "isin": spec.isin,
+                                "currency": "EUR",
+                                "side": "BUY",
+                                "qty": 0,
+                                "price": 0.0,
+                                "notional_usd": 0.0,
+                                "motor": str(info.get("motor", "CORE_BULL")),
+                                "reason": px_note,
+                                "status": "BLOCKED",
+                                "error_message": px_note,
+                            }
+                        )
                         continue
 
                     w = float(info["weight"])
@@ -1201,8 +1309,10 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     spec = ord_req["spec"]
                     is_buy = ord_req["side"] == "BUY"
                     ib_action = "BUY" if is_buy else "SELL"
+                    exec_ref_px, _ = self.resolve_execution_price_eur(ib, ord_req["contract"], spec, side=ib_action)
+                    lmt_base_px = exec_ref_px if exec_ref_px > 0.0 else ord_req["ref_px"]
                     lmt_px = self.compute_limit_price_eur(
-                        ord_req["ref_px"], ib_action, collar_bps=collar_bps, min_tick=ord_req["min_tick"]
+                        lmt_base_px, ib_action, collar_bps=collar_bps, min_tick=ord_req["min_tick"]
                     )
                     shares_to_send = int(ord_req["shares"])
 
@@ -1236,6 +1346,52 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                     trade = ib.placeOrder(ord_req["contract"], ib_order)
                     status_str = self._wait_for_trade_ack(ib, trade)
 
+                    # Auto-recuperación de Warning 399 (mercado cerrado en SMART/BVME.ETF hasta mañana):
+                    # cancelamos la orden encolada y reintentamos en un venue abierto en horario vespertino.
+                    has_w399 = any(
+                        getattr(l, "errorCode", 0) == 399
+                        or "will not be placed at the exchange until" in str(getattr(l, "message", "")).lower()
+                        for l in getattr(trade, "log", [])
+                    )
+                    if status_str != "FILLED" and has_w399:
+                        cur_exch = str(getattr(ord_req["contract"], "exchange", "") or "").upper()
+                        try:
+                            ib.cancelOrder(trade.order)
+                        except Exception:
+                            pass
+                        for alt_venue in self.EVENING_OPEN_VENUES:
+                            if alt_venue == cur_exch:
+                                continue
+                            alt_cand = self._build_stock_contract(spec, alt_venue)
+                            try:
+                                alt_q = ib.qualifyContracts(alt_cand)
+                            except Exception:
+                                alt_q = []
+                            if not alt_q or int(getattr(alt_q[0], "conId", 0) or 0) <= 0:
+                                continue
+                            self.store.append_log(
+                                f"Auto-recuperación Warning 399 en {spec.broker_symbol} ({cur_exch} cerrado): "
+                                f"reenrutando orden a {alt_venue}.",
+                                "WARN",
+                            )
+                            retry_oid = f"{client_oid}-{alt_venue[:3]}"
+                            retry_order = self._build_limit_order(ib_action, shares_to_send, lmt_px, retry_oid)
+                            trade = ib.placeOrder(alt_q[0], retry_order)
+                            status_str = self._wait_for_trade_ack(ib, trade)
+                            client_oid = retry_oid
+                            if status_str == "FILLED":
+                                break
+                            still_blocked = any(
+                                getattr(l, "errorCode", 0) in (399, 10311) for l in getattr(trade, "log", [])
+                            )
+                            if still_blocked:
+                                try:
+                                    ib.cancelOrder(trade.order)
+                                except Exception:
+                                    pass
+                                continue
+                            break
+
                     # Auto-recuperación de Error 110 (Tick Size Inválido):
                     if status_str in ("CANCELLED", "APICANCELLED") and any(
                         getattr(l, "errorCode", 0) == 110
@@ -1254,6 +1410,32 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
                         status_str = self._wait_for_trade_ack(ib, trade)
                         if status_str not in ("CANCELLED", "APICANCELLED", "INACTIVE"):
                             lmt_px = safe_lmt_px
+                            client_oid = retry_oid
+
+                    # Auto-recuperación de Error 201 (liquidez/margen ligeramente insuficiente en BUY):
+                    if (
+                        is_buy
+                        and shares_to_send > 1
+                        and status_str in ("CANCELLED", "APICANCELLED", "INACTIVE")
+                        and any(
+                            getattr(l, "errorCode", 0) == 201
+                            or "insufficient" in str(getattr(l, "message", "")).lower()
+                            or "cash needed" in str(getattr(l, "message", "")).lower()
+                            for l in getattr(trade, "log", [])
+                        )
+                    ):
+                        trimmed_shares = max(1, min(shares_to_send - 1, int(shares_to_send * 0.95)))
+                        self.store.append_log(
+                            f"Auto-recuperación Error 201 en {spec.broker_symbol}: "
+                            f"ajustando cantidad de {shares_to_send} a {trimmed_shares} uds.",
+                            "WARN",
+                        )
+                        retry_oid = f"{client_oid}-C1"
+                        retry_order = self._build_limit_order(ib_action, trimmed_shares, lmt_px, retry_oid)
+                        trade = ib.placeOrder(ord_req["contract"], retry_order)
+                        status_str = self._wait_for_trade_ack(ib, trade)
+                        if status_str not in ("CANCELLED", "APICANCELLED", "INACTIVE"):
+                            shares_to_send = trimmed_shares
                             client_oid = retry_oid
 
                     if status_str in ("CANCELLED", "APICANCELLED", "INACTIVE"):
@@ -1453,8 +1635,9 @@ class IBKRBrokerAdapter(BaseBrokerAdapter):
         updated_state["orders_history"] = (
             executed_orders + pending_exchange_orders + rejected_orders + updated_state.get("orders_history", [])
         )[:100]
-        if rejected_orders:
-            updated_state["last_rejected_orders"] = rejected_orders
+        alert_records = rejected_orders + blocked_alerts
+        if alert_records:
+            updated_state["last_rejected_orders"] = alert_records
         else:
             updated_state.pop("last_rejected_orders", None)
         updated_state["last_scan_time"] = now_str
