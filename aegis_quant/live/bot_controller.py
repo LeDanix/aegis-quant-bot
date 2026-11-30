@@ -98,11 +98,11 @@ class LiveBotController:
         for asset in self.live_scan_cache.get("assets", []):
             self.latest_prices[asset["symbol"]] = float(asset["close"])
 
-        # Intentar refresco inicial de mercado y evaluación inicial desde caché local
+        # Intentar refresco inicial de mercado y evaluación táctica actualizada
         if enable_network_init:
             self.refresh_market_pulse()
         try:
-            self._evaluate_live_engine(refresh_remote=False)
+            self._evaluate_live_engine(refresh_remote=enable_network_init)
         except Exception as exc:
             self.store.append_log(f"Aviso en precarga táctica inicial: {exc}", "WARN")
 
