@@ -22,19 +22,19 @@ flowchart LR
 
 ---
 
-## 🔍 Hito 2: v0.9.5 — Validación en Sombra (Fecha Objetivo: 2026-11-21 · 2 Semanas)
-*Criterio de éxito: 10 sesiones consecutivas de mercado (Lunes a Viernes) sin intervención manual ni errores.*
+## 🔍 Hito 2: v0.9.5 — Validación en Sombra (Fecha Objetivo: 2026-12-18 · 10 Sesiones Limpias)
+*Criterio de éxito: 10 sesiones consecutivas de mercado (Lunes a Viernes, tras el endurecimiento de ejecución y alertas del 02-12-2026) sin intervención manual ni errores.*
 
-* [ ] **Cero discrepancias de custodia:** 100% de conciliación entre el estado local y la cartera en Interactive Brokers.
-* [ ] **Tasa de ejecución al 100%:** Todas las órdenes disparadas a las 21:55 CET deben ejecutarse sin rechazos de enrutamiento ni collar límite excedido.
-* [ ] **Supervisión de Auditoría IA:** Registrar 10 informes diarios consecutivos con veredicto 🟢 PASS en Signal.
+* [ ] **Cero discrepancias de custodia:** 100% de conciliación entre el estado local y la cartera en Interactive Brokers (incluyendo cortos `M3` vía `DXS3`).
+* [ ] **Tasa de ejecución al 100%:** Todas las órdenes disparadas a las 21:55 CET deben ejecutarse sin rechazos de enrutamiento (`Warning 399` / `Error 10311` / `Error 201`) ni collar límite excedido.
+* [ ] **Supervisión de Auditoría IA y Alertas Telegram:** Registrar 10 informes diarios consecutivos con veredicto 🟢 PASS y entrega 100% fiable en Telegram.
 * [ ] **Estabilidad del Servicio Systemd:** `aegis-quant.service` con 0 reinicios anómalos o fugas de memoria.
 * [ ] **Verificación de la versión 0.9.5:** Congelación de código y auditoría previa al paso a producción.
 
 ---
 
-## 🚀 Hito 3: v1.0.0 — Conexión a Dinero Real (Fecha Objetivo: 2026-12-07 · 1 Mes)
-*Criterio de éxito: Operativa desatendida con capital real en cuenta margin/cash de Interactive Brokers.*
+## 🚀 Hito 3: v1.0.0 — Conexión a Dinero Real (Fecha Objetivo: 2026-12-28 · Aplazado +3 Semanas)
+*Criterio de éxito: Operativa desatendida con capital real en cuenta Cash (al contado, 0% apalancamiento) de Interactive Brokers, únicamente tras superar el Hito 2 al 100%.*
 
 * [ ] **Conmutación a Entorno Real (`LIVE_REAL`):**
   - Configuración de puerto real 4001 en IB Gateway.
