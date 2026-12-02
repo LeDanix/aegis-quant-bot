@@ -5,12 +5,16 @@ Supports dual notification channels (Signal Messenger & Telegram Bot API):
   - Telegram: Official Bot API with native HTML formatting and Supergroup Topics (message_thread_id).
 """
 
+import html
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from abc import ABC, abstractmethod
 from typing import Any
+
+_TELEGRAM_ALLOWED_TAG_RE = re.compile(r"</?(?:b|i|u|s|code|pre)>", re.IGNORECASE)
 
 
 class BaseNotifier(ABC):
@@ -108,14 +112,63 @@ class TelegramNotifier(BaseNotifier):
     def is_configured(self) -> bool:
         return bool(self.bot_token and self.chat_id)
 
+    @staticmethod
+    def _sanitize_telegram_html(text: str) -> str:
+        """Escapa '<', '>' y '&' preservando únicamente etiquetas HTML válidas soportadas por Telegram."""
+        placeholders: list[str] = []
+
+        def _stash(match: re.Match[str]) -> str:
+            idx = len(placeholders)
+            placeholders.append(match.group(0).lower())
+            return f"\x00TG_TAG_{idx}\x00"
+
+        stashed = _TELEGRAM_ALLOWED_TAG_RE.sub(_stash, text)
+        escaped = html.escape(stashed, quote=False)
+        for idx, tag in enumerate(placeholders):
+            escaped = escaped.replace(f"\x00TG_TAG_{idx}\x00", tag)
+        return escaped
+
+    @staticmethod
+    def _strip_html_tags(text: str) -> str:
+        return _TELEGRAM_ALLOWED_TAG_RE.sub("", text)
+
+    def _post_payload(self, url: str, payload: dict[str, Any]) -> tuple[bool, str, int]:
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "AegisQuant/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8"))
+                if resp_data.get("ok"):
+                    return True, "Telegram: Mensaje entregado con éxito.", resp.status
+                desc = resp_data.get("description", "Error desconocido")
+                return False, f"Telegram API error: {desc}", resp.status
+        except urllib.error.HTTPError as http_err:
+            try:
+                err_body = json.loads(http_err.read().decode("utf-8"))
+                desc = err_body.get("description", str(http_err))
+                return False, f"Telegram HTTP {http_err.code}: {desc}", http_err.code
+            except Exception:
+                return False, f"Telegram HTTP {http_err.code}: {http_err.reason}", http_err.code
+        except Exception as exc:
+            return False, f"Fallo al enviar a Telegram: {exc}", 0
+
     def send_message(self, text: str) -> tuple[bool, str]:
         if not self.is_configured():
             return False, "Telegram no configurado (falta bot_token o chat_id)."
 
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+        safe_html = self._sanitize_telegram_html(text)
         payload: dict[str, Any] = {
             "chat_id": self.chat_id,
-            "text": text,
+            "text": safe_html,
             "parse_mode": "HTML",
             "disable_web_page_preview": True,
         }
@@ -125,32 +178,15 @@ class TelegramNotifier(BaseNotifier):
             except (ValueError, TypeError):
                 pass
 
-        try:
-            data = json.dumps(payload).encode("utf-8")
-            req = urllib.request.Request(
-                url,
-                data=data,
-                headers={
-                    "Content-Type": "application/json",
-                    "User-Agent": "AegisQuant/1.0",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                resp_data = json.loads(resp.read().decode("utf-8"))
-                if resp_data.get("ok"):
-                    return True, "Telegram: Mensaje entregado con éxito."
-                desc = resp_data.get("description", "Error desconocido")
-                return False, f"Telegram API error: {desc}"
-        except urllib.error.HTTPError as http_err:
-            try:
-                err_body = json.loads(http_err.read().decode("utf-8"))
-                desc = err_body.get("description", str(http_err))
-                return False, f"Telegram HTTP {http_err.code}: {desc}"
-            except Exception:
-                return False, f"Telegram HTTP {http_err.code}: {http_err.reason}"
-        except Exception as exc:
-            return False, f"Fallo al enviar a Telegram: {exc}"
+        ok, msg, status_code = self._post_payload(url, payload)
+        if not ok and status_code == 400 and "parse entities" in msg.lower():
+            # Fallback garantizado a texto plano si existiese alguna etiqueta HTML mal cerrada
+            plain_payload = dict(payload)
+            plain_payload.pop("parse_mode", None)
+            plain_payload["text"] = self._strip_html_tags(text)
+            ok2, msg2, _ = self._post_payload(url, plain_payload)
+            return ok2, msg2
+        return ok, msg
 
 
 class MultiChannelNotifier:
