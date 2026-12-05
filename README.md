@@ -15,16 +15,12 @@ All figures below come from the **corrected, strictly causal backtest engine** (
 - **Daily Mark-to-Market (MTM)**: Open tactical positions are valued daily against close prices so drawdown, volatility, and Sharpe reflect real equity swings.
 - **Total Return Benchmark (`adj_close`)**: Both the S&P 500 benchmark and Core allocations include reinvested dividends (matching UCITS accumulating ETFs).
 
-### 1. Gross Strategy Comparison (0 bps friction, before taxes)
+### 1. Flagship Strategy vs. Benchmark (0 bps friction, before taxes)
 
-| Strategy / Mode | Final Equity | Total Return | CAGR | Max DD | Sharpe | Sortino | Calmar | Trades |
+| Strategy | Final Equity | Total Return | CAGR | Max DD | Sharpe | Sortino | Calmar | Trades |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **Benchmark: S&P 500 Buy & Hold (`SPY` Total Return)** | **$73,823** | **+638.2%** | **10.57%** | **-55.19%** | **0.62** | — | **0.19** | 1 |
-| Mode 1: Conservative Tactical (1.5% risk, no Core) | $91,488 | +814.9% | 11.77% | -12.94% | 1.38 | — | 0.91 | — |
-| Mode 2: Pure Tactical Scherman + VTS (2.5% risk, no Core) | $176,288 | +1,662.9% | 15.52% | -21.31% | 1.33 | — | 0.73 | — |
-| Mode 3 Base: SPY Trend Core + 4 Tactical Engines | $197,490 | +1,874.9% | 16.18% | -18.88% | 1.34 | — | 0.86 | — |
-| **Mode 3 Élite (Single-Clock 15:55 NY only)** | $194,966 | +1,849.7% | 16.10% | -20.96% | 1.18 | 1.76 | 0.77 | 840 |
-| **Mode 3 Élite (Dual-Clock: 15:55 NY + Intraday Stops)** | **$229,852** | **+2,198.5%** | **17.07%** | **-21.11%** | **1.28** | **1.91** | **0.81** | **874** |
+| **Aegis-Quant Mode 3 Élite (Dual-Clock: 15:55 NY + Intraday Stops)** | **$229,852** | **+2,198.5%** | **17.07%** | **-21.11%** | **1.28** | **1.91** | **0.81** | **874** |
 
 ### 2. Execution Friction Stress Test (Mode 3 Élite — Real Measured Turnover)
 
