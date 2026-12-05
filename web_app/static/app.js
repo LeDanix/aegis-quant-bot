@@ -389,7 +389,15 @@ function renderHeadlinePerfKpis() {
   };
 
   setTxt('perf-kpi-final', fmtUSD(Math.round(m.final_equity)));
-  setTxt('perf-kpi-spy-ref', `vs ${fmtUSD(Math.round(m.spy_final_equity))} S&P 500`);
+  const fr20 = (APP_DATA.robustness?.friction_test || []).find((x) => Math.abs(Number(x.roundtrip_pct) - 0.2) < 1e-6);
+  if (fr20 && ACTIVE_MODE_ID === 'MODO_3_ELITE') {
+    setTxt(
+      'perf-kpi-spy-ref',
+      `Neto 20 bps: ${fmtUSD(Math.round(fr20.final_equity))} · S&P 500: ${fmtUSD(Math.round(m.spy_final_equity))}`
+    );
+  } else {
+    setTxt('perf-kpi-spy-ref', `vs ${fmtUSD(Math.round(m.spy_final_equity))} S&P 500`);
+  }
   setTxt('perf-kpi-cagr', `${Number(m.cagr_pct).toFixed(2)}%`);
   if (m.spy_cagr_pct != null) setTxt('perf-kpi-spy-cagr', `vs ${Number(m.spy_cagr_pct).toFixed(2)}% S&P 500`);
   setTxt('perf-kpi-dd', `${Number(m.max_dd_pct).toFixed(2)}%`);
@@ -1727,22 +1735,22 @@ const STRATEGY_TOPICS = {
     render: () => {
       const dcs = APP_DATA?.dual_clock_study || {};
       const dcGross = dcs.dual_clock_gross || {
-        final_equity: 638948.55,
-        cagr_pct: 23.29,
-        max_dd_pct: -16.28,
-        sharpe: 1.75,
-        total_trades: 873,
+        final_equity: 229852.13,
+        cagr_pct: 17.07,
+        max_dd_pct: -21.11,
+        sharpe: 1.28,
+        total_trades: 874,
       };
-      const dcNet = dcs.dual_clock_net_realistic || { final_equity: 518247.96 };
+      const dcNet = dcs.dual_clock_net_realistic || { final_equity: 165571.42 };
       const scGross = dcs.single_clock_gross || {
-        final_equity: 589438.34,
-        cagr_pct: 22.79,
-        max_dd_pct: -16.94,
-        sharpe: 1.39,
-        total_trades: 838,
+        final_equity: 194965.92,
+        cagr_pct: 16.10,
+        max_dd_pct: -20.96,
+        sharpe: 1.18,
+        total_trades: 840,
       };
-      const scNet = dcs.single_clock_net_realistic || { final_equity: 481644.13 };
-      const sharpeLiftPct = scGross.sharpe > 0 ? Math.round(((dcGross.sharpe - scGross.sharpe) / scGross.sharpe) * 100) : 26;
+      const scNet = dcs.single_clock_net_realistic || { final_equity: 141931.13 };
+      const sharpeLiftPct = scGross.sharpe > 0 ? Math.round(((dcGross.sharpe - scGross.sharpe) / scGross.sharpe) * 100) : 8;
       return `
       <div class="space-y-4 text-xs leading-relaxed">
         <!-- 1. KPIs del Estudio Empírico -->

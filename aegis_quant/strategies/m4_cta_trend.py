@@ -116,10 +116,10 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
                 days = i - entry_idx
                 if b.low < min_low:
                     min_low = b.low
-                if b.close > highest_close:
-                    highest_close = b.close
 
-                trailing_stop = self._calculate_trailing_stop(b, stop_price, highest_close)
+                # Causal trailing stop: use prior session's highest_close and atr14 before checking today's intraday low
+                prev_b = series[i - 1]
+                trailing_stop = max(stop_price, b.prev_low_10, highest_close - 3.0 * prev_b.atr14)
                 exit_flag, exit_price, exit_reason = self._check_exit(
                     b, days, trailing_stop, intraday_stops=intraday_stops
                 )
@@ -149,6 +149,8 @@ class CommodityBreakoutCTAStrategy(BaseStrategy):
                         )
                     )
                     in_pos = False
+                elif b.close > highest_close:
+                    highest_close = b.close
 
         if include_open and in_pos and entry_bar is not None:
             active_stop = (

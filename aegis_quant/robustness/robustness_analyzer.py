@@ -31,23 +31,23 @@ class RobustnessAnalyzer:
 
         base_final_eq = mode_result["final_equity"]
         trades = mode_result["trades"]
-        n_years = 19.8
-
-        # Estimamos ~6 rotaciones parciales del Core al año además de todos los trades tácticos
-        core_rebalances_total = int(n_years * 6) if "MODO_3" in mode_result["mode_id"] else 0
+        n_years = float(mode_result.get("n_years", 19.8))
+        # Measured one-way traded Core weight over the full backtest (replaces optimistic 6 rebalances/year estimate)
+        core_total_traded_weight = float(mode_result.get("core_total_traded_weight", 0.0))
 
         results = []
         for lvl in friction_levels_bps:
             cost_pct = lvl["roundtrip_pct"]
-            # Factor multiplicativo de desgaste acumulado por cada trade (ponderado por su peso en cartera)
+            one_way_cost_rate = (cost_pct / 2.0) / 100.0
+            # Cumulative execution drag from tactical round-trips + actual measured Core turnover
             drag_factor = 1.0
             for t in trades:
                 w = t.get("position_weight", 0.45)
                 trade_cost = (cost_pct * w) / 100.0
                 drag_factor *= 1.0 - trade_cost
 
-            for _ in range(core_rebalances_total):
-                drag_factor *= 1.0 - (cost_pct * 0.35) / 100.0
+            if core_total_traded_weight > 0.0 and one_way_cost_rate > 0.0:
+                drag_factor *= max(0.0, 1.0 - one_way_cost_rate) ** core_total_traded_weight
 
             net_eq = base_final_eq * drag_factor
             net_ret_pct = ((net_eq - 10000.0) / 10000.0) * 100.0

@@ -42,7 +42,9 @@ class AegisPortfolioEngine:
             for i, b in enumerate(series):
                 self.date_map[sym][b.date] = b
                 if i > 0:
-                    self.ret_map[sym][b.date] = (b.close - series[i - 1].close) / series[i - 1].close
+                    prev_adj = series[i - 1].adj_close if series[i - 1].adj_close > 0 else series[i - 1].close
+                    cur_adj = b.adj_close if b.adj_close > 0 else b.close
+                    self.ret_map[sym][b.date] = (cur_adj - prev_adj) / prev_adj
                 else:
                     self.ret_map[sym][b.date] = 0.0
 
@@ -221,9 +223,9 @@ class AegisPortfolioEngine:
         )
         tactical_trades = self.filter_and_size_tactical_trades(raw_trades, risk_mgr, max_slots=max_slots)
 
-        trades_by_exit: dict[str, list[ClosedTrade]] = {}
+        trades_by_entry: dict[str, list[ClosedTrade]] = {}
         for t in tactical_trades:
-            trades_by_exit.setdefault(t.exit_date, []).append(t)
+            trades_by_entry.setdefault(t.entry_date, []).append(t)
 
         spy_series = [b for b in self.universe["SPY"] if b.date >= self.start_date]
 
@@ -234,7 +236,7 @@ class AegisPortfolioEngine:
         spy_bh_eq = 10000.0
         spy_bh_peak = 10000.0
         spy_bh_max_dd = 0.0
-        first_spy_close = spy_series[0].close
+        first_spy_adj = spy_series[0].adj_close if spy_series[0].adj_close > 0 else spy_series[0].close
 
         yearly_stats: dict[str, dict] = {}
         monthly_curve: list[dict] = []
@@ -244,48 +246,47 @@ class AegisPortfolioEngine:
         pnl_by_engine: dict[str, float] = {}
         trade_pnl_usd: dict[int, float] = {}
 
-        # Puntero eficiente para saber qué operaciones tácticas están abiertas cada día
-        trade_ptr = 0
-        open_tactical: list[ClosedTrade] = []
+        # Active tactical positions tracked with daily Mark-to-Market (strictly causal:
+        # entries execute at close of entry_date and only occupy capital starting the next session).
+        active_mtm: list[dict[str, Any]] = []
+        prev_core_alloc: dict[str, float] = {}
+        core_total_traded_weight = 0.0
+        core_rebalance_days = 0
 
         for idx, spy_bar in enumerate(spy_series):
             d = spy_bar.date
             yr = d[:4]
+            spy_adj_d = spy_bar.adj_close if spy_bar.adj_close > 0 else spy_bar.close
             if yr not in yearly_stats:
                 yearly_stats[yr] = {
                     "start_eq": equity,
                     "end_eq": equity,
-                    "spy_start": spy_bar.close,
-                    "spy_end": spy_bar.close,
+                    "spy_start": spy_adj_d,
+                    "spy_end": spy_adj_d,
                     "trades": 0,
                     "wins": 0,
                 }
 
-            # Actualizar lista de operaciones tácticas activas hoy (incluyendo el día de salida, pues el capital estuvo ocupado esa sesión)
-            while trade_ptr < len(tactical_trades) and tactical_trades[trade_ptr].entry_date <= d:
-                open_tactical.append(tactical_trades[trade_ptr])
-                trade_ptr += 1
-            open_tactical = [t for t in open_tactical if t.exit_date >= d]
-
-            active_tactical_weight = min(1.0, sum(t.position_weight for t in open_tactical))
+            # Causal active weight: only positions already open at close of d-1 occupy capital on session d
+            active_tactical_weight = min(1.0, sum(pos["weight"] for pos in active_mtm))
             idle_cash_fraction = max(0.0, 1.0 - active_tactical_weight)
 
             prev_eq = equity
 
-            # 1. Rendimiento del Capital Ocioso en el Core (Anti-Cash-Drag en Mercados Alcistas)
+            # 1. Idle Capital Return in Core (decided strictly from d-1 close, Total Return adj_close)
             core_ret_d = 0.0
+            alloc_weights: dict[str, float] = {}
             if idx > 0 and idle_cash_fraction > 0.01:
                 prev_d = spy_series[idx - 1].date
                 if core_type == "SPY_SMA200":
                     prev_spy = self.date_map["SPY"][prev_d]
-                    # Filtro de tendencia alcista limpia para evitar whipsaws en mercados bajistas
                     if (
                         prev_spy.close > prev_spy.sma200
                         and prev_spy.sma50 > prev_spy.sma200
                         and prev_spy.close > prev_spy.sma50
                         and prev_spy.vix_close < 21.0
                     ):
-                        core_ret_d = (idle_cash_fraction * 0.70) * self.ret_map["SPY"].get(d, 0.0)
+                        alloc_weights = {"SPY": round(idle_cash_fraction * 0.70, 4)}
                 elif core_type == "ELITE_PYRAMID":
                     prev_bars = {
                         sym: self.date_map[sym][prev_d] for sym in self.universe if prev_d in self.date_map[sym]
@@ -295,22 +296,64 @@ class AegisPortfolioEngine:
                         idle_capital_fraction=idle_cash_fraction,
                         totm_boost=bool(include_motor6 and is_totm_window(d)),
                     )
-                    for sym, weight in alloc_weights.items():
-                        core_ret_d += weight * self.ret_map[sym].get(d, 0.0)
+                for sym, weight in alloc_weights.items():
+                    core_ret_d += weight * self.ret_map[sym].get(d, 0.0)
 
-            equity *= 1.0 + core_ret_d
+            if idx > 0 and core_type != "NONE":
+                all_core_syms = set(prev_core_alloc.keys()) | set(alloc_weights.keys())
+                day_traded = sum(abs(alloc_weights.get(s, 0.0) - prev_core_alloc.get(s, 0.0)) for s in all_core_syms)
+                core_total_traded_weight += day_traded
+                if day_traded > 0.04:
+                    core_rebalance_days += 1
+                prev_core_alloc = dict(alloc_weights)
 
-            # 2. Rendimiento de los Motores Tácticos (Prioridad #1) cerrados hoy
-            if d in trades_by_exit:
-                for t in trades_by_exit[d]:
-                    eff_ret = t.portfolio_ret_pct * overlay_scale
-                    pnl_usd = equity * (eff_ret / 100.0)
-                    equity += pnl_usd
-                    pnl_by_engine[t.engine_id] = pnl_by_engine.get(t.engine_id, 0.0) + pnl_usd
-                    trade_pnl_usd[id(t)] = round(pnl_usd, 2)
+            pnl_core_d = prev_eq * core_ret_d
+
+            # 2. Daily Mark-to-Market P&L for open tactical positions (Priority #1)
+            pnl_tactical_d = 0.0
+            still_open: list[dict[str, Any]] = []
+            for pos in active_mtm:
+                t: ClosedTrade = pos["trade"]
+                sym = t.symbol
+                sign = 1.0 if t.direction == "LONG" else -1.0
+                prev_px = pos["last_px"]
+                if t.exit_date == d:
+                    cur_px = t.exit_price
+                    step_ret = sign * ((cur_px - prev_px) / prev_px) * overlay_scale if prev_px > 0 else 0.0
+                    step_pnl = pos["notional"] * step_ret
+                    pnl_tactical_d += step_pnl
+                    total_trade_pnl = pos["cum_pnl"] + step_pnl
+                    pnl_by_engine[t.engine_id] = pnl_by_engine.get(t.engine_id, 0.0) + total_trade_pnl
+                    trade_pnl_usd[id(t)] = round(total_trade_pnl, 2)
                     yearly_stats[yr]["trades"] += 1
                     if t.win:
                         yearly_stats[yr]["wins"] += 1
+                else:
+                    bar_d = self.date_map[sym].get(d)
+                    cur_px = bar_d.close if bar_d is not None else prev_px
+                    step_ret = sign * ((cur_px - prev_px) / prev_px) * overlay_scale if prev_px > 0 else 0.0
+                    step_pnl = pos["notional"] * step_ret
+                    pnl_tactical_d += step_pnl
+                    pos["notional"] += step_pnl
+                    pos["cum_pnl"] += step_pnl
+                    pos["last_px"] = cur_px
+                    still_open.append(pos)
+
+            equity = prev_eq + pnl_core_d + pnl_tactical_d
+            active_mtm = still_open
+
+            # Open new tactical trades at close of d (they start accruing P&L on d+1)
+            if d in trades_by_entry:
+                for t in trades_by_entry[d]:
+                    active_mtm.append(
+                        {
+                            "trade": t,
+                            "weight": t.position_weight,
+                            "notional": equity * t.position_weight,
+                            "cum_pnl": 0.0,
+                            "last_px": t.entry_price,
+                        }
+                    )
 
             daily_ret = (equity - prev_eq) / prev_eq if prev_eq > 0 else 0.0
             daily_returns.append(daily_ret)
@@ -321,8 +364,8 @@ class AegisPortfolioEngine:
             if dd < max_dd:
                 max_dd = dd
 
-            # S&P 500 Buy & Hold
-            spy_bh_eq = 10000.0 * (spy_bar.close / first_spy_close)
+            # S&P 500 Buy & Hold (Total Return with dividends via adj_close)
+            spy_bh_eq = 10000.0 * (spy_adj_d / first_spy_adj)
             if spy_bh_eq > spy_bh_peak:
                 spy_bh_peak = spy_bh_eq
             s_dd = ((spy_bh_eq - spy_bh_peak) / spy_bh_peak) * 100.0
@@ -330,7 +373,7 @@ class AegisPortfolioEngine:
                 spy_bh_max_dd = s_dd
 
             yearly_stats[yr]["end_eq"] = equity
-            yearly_stats[yr]["spy_end"] = spy_bar.close
+            yearly_stats[yr]["spy_end"] = spy_adj_d
             equity_by_date[d] = round(equity, 2)
             spy_eq_by_date[d] = round(spy_bh_eq, 2)
 
@@ -442,6 +485,10 @@ class AegisPortfolioEngine:
             "spy_total_return_pct": round(spy_total_ret_pct, 2),
             "spy_cagr_pct": round(spy_cagr_pct, 2),
             "spy_max_dd_pct": round(spy_bh_max_dd, 2),
+            "n_years": round(n_years, 2),
+            "core_total_traded_weight": round(core_total_traded_weight, 4),
+            "core_annual_turnover_pct": round((core_total_traded_weight / 2.0) / n_years * 100.0, 1),
+            "core_rebalance_days": core_rebalance_days,
             "yearly": yearly_list,
             "monthly_curve": monthly_curve,
             "engine_breakdown": engine_breakdown,
