@@ -5,6 +5,29 @@ El formato sigue las directrices de [Keep a Changelog](https://keepachangelog.co
 
 ---
 
+## [0.9.5] — 2026-12-05
+
+### Quantitative Backtest Audit & Causality Fixes
+* **Removed 1-Day Core Idle-Capital Look-Ahead Bias (`aegis_quant/portfolio/aegis_engine.py`):**
+  - Core idle capital on session `d` now strictly reflects tactical positions already open at `d-1` close, preventing the Core from anticipating same-day tactical entries.
+* **Daily Mark-to-Market Accounting (`aegis_quant/portfolio/aegis_engine.py`):**
+  - Open tactical positions are now marked to market daily instead of booking P&L solely at exit, exposing true Max Drawdown (`-21.11%`), Sharpe (`1.28`), and Sortino (`1.91`).
+* **Total Return Benchmark & Core (`adj_close`):**
+  - Updated S&P 500 Buy & Hold benchmark and Core returns to use dividend-adjusted `adj_close` (`$73,823`, `10.57%` CAGR vs `$229,852`, `17.07%` gross CAGR on Mode 3 Élite).
+* **Causal M4 Trailing Stop (`aegis_quant/strategies/m4_cta_trend.py`):**
+  - Evaluated `trailing_stop` using prior-session `highest_close` and `ATR(14)` before checking intraday `low`.
+* **Real Core Turnover Friction Stress Test (`aegis_quant/robustness/robustness_analyzer.py`):**
+  - Replaced optimistic 6 rebalances/year assumption with actual measured Core turnover (`1,395%/year`), revealing net pre-tax equity of `$61,857` (`9.59%` CAGR) at realistic 20 bps UCITS/Tradegate round-trip friction.
+
+### Transparent Web Dashboard & Public Archive Documentation
+* **Web Analysis View (`web_app/index.html`, `web_app/static/app.js`, `data/aegis_backtest_summary.json`):**
+  - Updated KPI header to explicitly disclose `Capital Final Bruto 0 bps ($10k)` alongside `Neto 20 bps: $61,857 · S&P 500: $73,823`.
+  - Defaulted the interactive fee simulator slider to `0.20%` (realistic European UCITS friction) and synchronized all Dual-Clock fallback metrics.
+* **Public Repository README (`README.md`):**
+  - Documented the audited Mode 3 Élite vs. S&P 500 Total Return comparison, friction/tax caveats, and step-by-step Linux installation & deployment instructions for public archival.
+
+---
+
 ## [0.9.3] — 2026-11-21
 
 ### Quantitative Strategy: Motor 3 Bear Crisis Short v2
